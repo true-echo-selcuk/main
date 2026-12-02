@@ -1,31 +1,47 @@
 <!DOCTYPE html>
 <html lang="tr">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>ECHO-SAR 3B | Pekiştirmeli Öğrenme Tabanlı Aktif Akustik Enkaz Keşif Simülatörü</title>
+  <meta name="theme-color" content="#070b12" />
+  <meta name="description"
+    content="TRUE ECHO — Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama Simülatörü" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="TRUE ECHO | ECHO-SAR 3B Akustik Keşif Simülatörü" />
+  <meta property="og:description"
+    content="Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama" />
+  <meta property="og:image" content="assets/logo.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="TRUE ECHO | ECHO-SAR 3B Akustik Keşif Simülatörü" />
+  <meta name="twitter:image" content="assets/logo.jpg" />
+  <title>TRUE ECHO</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
+
 <body>
   <!-- ÜST KOMUTA ÇUBUĞU -->
   <header class="topbar">
     <div class="topbar-head">
       <div class="brand">
-        <div class="brand-badge">3B-PPO</div>
+        <div class="brand-logo-wrap" title="TRUE ECHO — Aktif 3B Akustik Enkaz Keşif Sistemi">
+          <img src="assets/logo-mark.png" alt="TRUE ECHO Logo" class="brand-logo" width="40" height="40" />
+        </div>
         <div class="brand-text">
-          <h1>ECHO-SAR 3B Akustik Keşif Simülatörü</h1>
-          <p>Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama</p>
+          <div class="brand-title-row">
+            <h1><span class="brand-wordmark">TRUE ECHO</span></h1>
+            <span class="brand-badge">3B-PPO</span>
+          </div>
+          <p>Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik
+            Haritalama</p>
         </div>
       </div>
 
-      <button
-        type="button"
-        id="btnMobileMenu"
-        class="btn mobile-menu-toggle"
-        aria-expanded="false"
-        aria-controls="topbarControls"
-        title="Simülasyon kontrollerini göster/gizle"
-      >
+      <button type="button" id="btnMobileMenu" class="btn mobile-menu-toggle" aria-expanded="false"
+        aria-controls="topbarControls" title="Simülasyon kontrollerini göster/gizle">
         ⚙️ Kontroller
       </button>
     </div>
@@ -58,11 +74,13 @@
         </div>
       </div>
 
-      <button type="button" id="btnXray" class="btn btn-ghost" title="Araştırmacı modu: Enkaz altındaki gerçek boşlukları göster (PPO ajanına gizlidir)">
+      <button type="button" id="btnXray" class="btn btn-ghost"
+        title="Araştırmacı modu: Enkaz altındaki gerçek boşlukları göster (PPO ajanına gizlidir)">
         <span class="dot dot- xray-dot"></span> İç Boşluk Röntgeni: Kapalı
       </button>
 
-      <button type="button" id="btnAudio" class="btn btn-ghost active" title="Sentetik İHA, iş makinesi ve Aktif Chirp ses efektleri">
+      <button type="button" id="btnAudio" class="btn btn-ghost active"
+        title="Sentetik İHA, iş makinesi ve Aktif Chirp ses efektleri">
         🔊 Ses: Açık
       </button>
 
@@ -70,7 +88,8 @@
         🗺️ Genel Bölge
       </button>
 
-      <button type="button" id="btnNewScene" class="btn btn-primary" title="Parametrik 3B enkaz üreteciyle yeni deprem sahnesi üret">
+      <button type="button" id="btnNewScene" class="btn btn-primary"
+        title="Parametrik 3B enkaz üreteciyle yeni deprem sahnesi üret">
         ↻ Yeni Sahne Üret
       </button>
     </div>
@@ -85,7 +104,8 @@
           <h2>Deprem Bölgesi Sektörleri</h2>
           <span class="tag">12×12×4 m</span>
         </div>
-        <p class="helper-text">3B sahne üzerinden veya aşağıdaki listeden bir enkaz bölgesine tıklayarak İHA taramasını başlatın.</p>
+        <p class="helper-text">3B sahne üzerinden veya aşağıdaki listeden bir enkaz bölgesine tıklayarak İHA taramasını
+          başlatın.</p>
         <div id="sectorList" class="sector-list"></div>
       </section>
 
@@ -150,22 +170,30 @@
       <div class="viewport-hud-top">
         <div class="hud-banner" id="hudPrompt">
           <span class="pulse-ring"></span>
-          <span id="hudPromptText"><strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki herhangi bir enkaz sektörüne tıklayın.</span>
+          <span id="hudPromptText"><strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki
+            herhangi bir enkaz sektörüne tıklayın.</span>
         </div>
 
-        <!-- DUR-DİNLE & DİNLEME KİPİ CANLI GÖSTERGESİ -->
-        <div class="uav-live-pill hidden" id="uavLivePill">
-          <div class="pill-row">
-            <span class="pill-label">İHA Durumu:</span>
-            <strong id="pillState">UÇUŞTA</strong>
+        <div class="viewport-hud-row">
+          <!-- DUR-DİNLE & DİNLEME KİPİ CANLI GÖSTERGESİ -->
+          <div class="uav-live-pill hidden" id="uavLivePill">
+            <div class="pill-row">
+              <span class="pill-label">İHA Durumu:</span>
+              <strong id="pillState">UÇUŞTA</strong>
+            </div>
+            <div class="pill-row">
+              <span class="pill-label">Dinleme Kipi:</span>
+              <span id="pillMode" class="mode-chip">—</span>
+            </div>
+            <div class="pill-row">
+              <span class="pill-label">Öz Gürültü:</span>
+              <strong id="pillSelfNoise" class="mono">64.0 dB (Motor Açık)</strong>
+            </div>
           </div>
-          <div class="pill-row">
-            <span class="pill-label">Dinleme Kipi:</span>
-            <span id="pillMode" class="mode-chip">—</span>
-          </div>
-          <div class="pill-row">
-            <span class="pill-label">Öz Gürültü:</span>
-            <strong id="pillSelfNoise" class="mono">64.0 dB (Motor Açık)</strong>
+
+          <!-- 3B SAHNE MARKA FİLİGRANI -->
+          <div class="viewport-watermark" aria-hidden="true">
+            <img src="assets/logo-transparent.png" alt="" width="62" height="62" />
           </div>
         </div>
       </div>
@@ -237,19 +265,27 @@
 
         <div class="octave-bars" id="octaveBars">
           <div class="oct-col">
-            <div class="oct-bar-wrap"><div class="oct-bar" id="oct250" style="height: 8%"></div></div>
+            <div class="oct-bar-wrap">
+              <div class="oct-bar" id="oct250" style="height: 8%"></div>
+            </div>
             <span>250 Hz</span>
           </div>
           <div class="oct-col">
-            <div class="oct-bar-wrap"><div class="oct-bar" id="oct500" style="height: 8%"></div></div>
+            <div class="oct-bar-wrap">
+              <div class="oct-bar" id="oct500" style="height: 8%"></div>
+            </div>
             <span>500 Hz</span>
           </div>
           <div class="oct-col">
-            <div class="oct-bar-wrap"><div class="oct-bar" id="oct1000" style="height: 8%"></div></div>
+            <div class="oct-bar-wrap">
+              <div class="oct-bar" id="oct1000" style="height: 8%"></div>
+            </div>
             <span>1 kHz</span>
           </div>
           <div class="oct-col">
-            <div class="oct-bar-wrap"><div class="oct-bar" id="oct2000" style="height: 8%"></div></div>
+            <div class="oct-bar-wrap">
+              <div class="oct-bar" id="oct2000" style="height: 8%"></div>
+            </div>
             <span>2 kHz</span>
           </div>
         </div>
@@ -311,10 +347,16 @@
   <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <div>
-          <div class="modal-eyebrow">TARAMA TAMAMLANDI • KARAR DESTEK ÇIKTISI (AFAD / USAR)</div>
-          <h2 id="reportTitle">Sektör Akustik İletkenlik ve Duyulabilirlik Haritası</h2>
-          <p id="reportSubtitle">12×12×4 m Enkaz Hacmi • 0.5 m Çözünürlüklü Bayesçi / Gauss Süreci Haritası • Sıfır Güvenlik İhlali</p>
+        <div class="modal-brand-title">
+          <div class="modal-logo-box">
+            <img src="assets/logo-transparent.png" alt="TRUE ECHO Logo" class="modal-logo" width="52" height="52" />
+          </div>
+          <div class="modal-title-text">
+            <div class="modal-eyebrow">TRUE ECHO • TARAMA TAMAMLANDI • KARAR DESTEK ÇIKTISI (AFAD / USAR)</div>
+            <h2 id="reportTitle">Sektör Akustik İletkenlik ve Duyulabilirlik Haritası</h2>
+            <p id="reportSubtitle">12×12×4 m Enkaz Hacmi • 0.5 m Çözünürlüklü Bayesçi / Gauss Süreci Haritası • Sıfır
+              Güvenlik İhlali</p>
+          </div>
         </div>
         <div class="modal-actions">
           <button type="button" id="btnRescanOtherPolicy" class="btn btn-secondary">
@@ -418,4 +460,5 @@
   <script src="js/map_report.js"></script>
   <script src="js/app.js"></script>
 </body>
+
 </html>

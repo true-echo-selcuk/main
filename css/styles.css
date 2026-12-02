@@ -81,21 +81,61 @@ body {
   min-width: 0;
 }
 
-.brand-badge {
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, #0ea5e9, #22d3ee);
-  color: #04121f;
-  font-weight: 800;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.5px;
-  box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
+.brand-logo-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 42%, rgba(34, 211, 238, 0.16), rgba(9, 15, 28, 0.96));
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
   flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.35));
 }
 
 .brand-text {
   min-width: 0;
+}
+
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.brand-wordmark {
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: #ffffff;
+}
+
+.brand-sep {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.brand-badge {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+  color: #04121f;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.3);
+  flex-shrink: 0;
 }
 
 .brand-text h1 {
@@ -584,6 +624,14 @@ select:hover, select:focus {
   100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
 }
 
+.viewport-hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
 .uav-live-pill {
   align-self: flex-start;
   background: rgba(10, 17, 30, 0.88);
@@ -597,6 +645,25 @@ select:hover, select:focus {
   pointer-events: none;
   min-width: 220px;
   max-width: 100%;
+}
+
+.viewport-watermark {
+  margin-left: auto;
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: rgba(8, 14, 26, 0.62);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  opacity: 0.84;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.viewport-watermark img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  display: block;
 }
 
 .pill-row {
@@ -923,6 +990,39 @@ select:hover, select:focus {
   align-items: center;
   gap: 12px 16px;
   background: rgba(15, 25, 44, 0.75);
+}
+
+.modal-brand-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.modal-logo-box {
+  width: 54px;
+  height: 54px;
+  border-radius: 11px;
+  background: radial-gradient(circle at 50% 42%, rgba(34, 211, 238, 0.16), rgba(8, 14, 26, 0.96));
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.18);
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.modal-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.modal-title-text {
+  min-width: 0;
 }
 
 .modal-eyebrow {
@@ -1294,6 +1394,17 @@ select:hover, select:focus {
 
 /* Mobil & Dikey Telefon Görünümü: Tek Sütun Akışı (≤ 680px) */
 @media (max-width: 680px) {
+  .brand-logo-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+  }
+
+  .brand-title-row {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
   .brand-text h1 {
     font-size: 13.5px;
     white-space: normal;
@@ -1301,6 +1412,15 @@ select:hover, select:focus {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+
+  .viewport-watermark {
+    display: none;
+  }
+
+  .modal-logo-box {
+    width: 44px;
+    height: 44px;
   }
 
   .workspace {
@@ -1414,8 +1534,7 @@ select:hover, select:focus {
   }
 
   .brand-badge {
-    padding: 5px 7px;
-    font-size: 11px;
+    display: none;
   }
 
   .sector-top,
@@ -1458,7 +1577,8 @@ select:hover, select:focus {
     height: clamp(260px, 76dvh, 420px);
   }
 
-  .legend-bar {
+  .legend-bar,
+  .viewport-watermark {
     display: none;
   }
 }
