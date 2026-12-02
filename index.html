@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ECHO-SAR 3B | Pekiştirmeli Öğrenme Tabanlı Aktif Akustik Enkaz Keşif Simülatörü</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ÜST KOMUTA ÇUBUĞU -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">3B-PPO</div>
+      <div class="brand-text">
+        <h1>ECHO-SAR 3B Akustik Keşif Simülatörü</h1>
+        <p>Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="control-group" title="Keşif algoritmasını seçin (PDF Bölüm 3 & 10 Kıyaslaması)">
+        <label for="policySelect">Keşif Politikası</label>
+        <select id="policySelect">
+          <option value="ppo" selected>MaskablePPO (Önerilen Aktif Keşif)</option>
+          <option value="grid">Sabit Izgara Tarama (Klasik)</option>
+          <option value="greedy">Açgözlü Sinyal İzleme (Klasik)</option>
+        </select>
+      </div>
+
+      <div class="control-group" title="3B yüzey üzerinde gösterilen canlı katman">
+        <label for="overlaySelect">3B Harita Katmanı</label>
+        <select id="overlaySelect">
+          <option value="conductivity" selected>Akustik İletkenlik (GP dB)</option>
+          <option value="uncertainty">Bayesçi Belirsizlik (σ)</option>
+          <option value="safety">Güvenlik Maskesi (≤30° / ≥0.35m)</option>
+        </select>
+      </div>
+
+      <div class="control-group" title="Simülasyon akış hızı">
+        <label>Hız</label>
+        <div class="segmented" id="speedGroup">
+          <button type="button" data-speed="1" class="active">1×</button>
+          <button type="button" data-speed="2">2×</button>
+          <button type="button" data-speed="4">4×</button>
+        </div>
+      </div>
+
+      <button type="button" id="btnXray" class="btn btn-ghost" title="Araştırmacı modu: Enkaz altındaki gerçek boşlukları göster (PPO ajanına gizlidir)">
+        <span class="dot dot- xray-dot"></span> İç Boşluk Röntgeni: Kapalı
+      </button>
+
+      <button type="button" id="btnAudio" class="btn btn-ghost active" title="Sentetik İHA, iş makinesi ve Aktif Chirp ses efektleri">
+        🔊 Ses: Açık
+      </button>
+
+      <button type="button" id="btnResetZone" class="btn btn-secondary" title="Genel deprem bölgesi kamerasına dön">
+        🗺️ Genel Bölge
+      </button>
+
+      <button type="button" id="btnNewScene" class="btn btn-primary" title="Parametrik 3B enkaz üreteciyle yeni deprem sahnesi üret">
+        ↻ Yeni Sahne Üret
+      </button>
+    </div>
+  </header>
+
+  <!-- ANA SİMÜLASYON ALANI -->
+  <main class="workspace">
+    <!-- SOL PANEL: DEPREM BÖLGESİ SEKTÖRLERİ & 5 MODÜLLÜ MİMARİ DURUMU -->
+    <aside class="panel panel-left">
+      <section class="card">
+        <div class="card-header">
+          <h2>Deprem Bölgesi Sektörleri</h2>
+          <span class="tag">12×12×4 m</span>
+        </div>
+        <p class="helper-text">3B sahne üzerinden veya aşağıdaki listeden bir enkaz bölgesine tıklayarak İHA taramasını başlatın.</p>
+        <div id="sectorList" class="sector-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>5 Modüllü Aktif Mimari</h2>
+          <span id="simStateBadge" class="badge badge-idle">BEKLEMEDE</span>
+        </div>
+        <ul class="module-pipeline" id="modulePipeline">
+          <li data-mod="1" class="active">
+            <span class="mod-num">M1</span>
+            <div>
+              <strong>Parametrik 3B Enkaz Üreteci</strong>
+              <small>Eğik plakalar, 3–8 iç boşluk, dar yarıklar, iş makineleri</small>
+            </div>
+          </li>
+          <li data-mod="2">
+            <span class="mod-num">M2</span>
+            <div>
+              <strong>Hibrit Akustik Motor (&lt;1 ms)</strong>
+              <small>250–2000 Hz 4 oktav, Maekawa kırınımı &amp; çoklu yansıma</small>
+            </div>
+          </li>
+          <li data-mod="3">
+            <span class="mod-num">M3</span>
+            <div>
+              <strong>Dur-Dinle &amp; 4-Mikrofon Dizisi</strong>
+              <small>Tahrik kapalı (öz gürültü = 0), GCC/SRP-PHAT, C50/RT60</small>
+            </div>
+          </li>
+          <li data-mod="4">
+            <span class="mod-num">M4</span>
+            <div>
+              <strong>0.5 m 3B Bayesçi / GP Haritalama</strong>
+              <small>Ortalama iletkenlik (μ) + belirsizlik (σ) &lt;50 ms</small>
+            </div>
+          </li>
+          <li data-mod="5">
+            <span class="mod-num">M5</span>
+            <div>
+              <strong>MaskablePPO + Güvenlik Katmanı</strong>
+              <small>Kip seçimi, ≥0.35 m mesafe, ≤30° eğim, dönüş rezervi</small>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card card-grow">
+        <div class="card-header">
+          <h2>Canlı Karar ve Olay Günlüğü</h2>
+          <span id="stepCounter" class="mono-dim">Adım: 0/0</span>
+        </div>
+        <div id="eventLog" class="event-log"></div>
+      </section>
+    </aside>
+
+    <!-- MERKEZ: 3B ETKİLEŞİMLİ DEPREM BÖLGESİ GÖRÜNÜMÜ -->
+    <section class="viewport-shell">
+      <canvas id="simCanvas"></canvas>
+
+      <!-- ÜST YÜZEN BİLGİ BANTLARI -->
+      <div class="hud-banner" id="hudPrompt">
+        <span class="pulse-ring"></span>
+        <span id="hudPromptText"><strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki herhangi bir enkaz sektörüne tıklayın.</span>
+      </div>
+
+      <!-- DUR-DİNLE & DİNLEME KİPİ CANLI GÖSTERGESİ -->
+      <div class="uav-live-pill hidden" id="uavLivePill">
+        <div class="pill-row">
+          <span class="pill-label">İHA Durumu:</span>
+          <strong id="pillState">UÇUŞTA</strong>
+        </div>
+        <div class="pill-row">
+          <span class="pill-label">Dinleme Kipi:</span>
+          <span id="pillMode" class="mode-chip">—</span>
+        </div>
+        <div class="pill-row">
+          <span class="pill-label">Öz Gürültü:</span>
+          <strong id="pillSelfNoise" class="mono">64.0 dB (Motor Açık)</strong>
+        </div>
+      </div>
+
+      <!-- HOVER İPUCU -->
+      <div id="hoverTooltip" class="hover-tooltip hidden"></div>
+
+      <!-- ALT KAMERA & GÖSTERGE ÇUBUĞU -->
+      <div class="viewport-footer">
+        <div class="legend-bar">
+          <span class="legend-item"><i class="swatch sw-window"></i> Duyulabilirlik Penceresi</span>
+          <span class="legend-item"><i class="swatch sw-silent"></i> Sessiz Boşluk (Chirp)</span>
+          <span class="legend-item"><i class="swatch sw-echo"></i> Elenen Sahte Yankı</span>
+          <span class="legend-item"><i class="swatch sw-frontier"></i> PPO Sınır Adayı (Top-6)</span>
+          <span class="legend-item"><i class="swatch sw-noise"></i> İş Makinesi Gürültüsü</span>
+        </div>
+        <div class="camera-hint">
+          Sol Tık: Bölge Seç / Döndür • Sağ Tık: Kaydır • Tekerlek: Yakınlaştır
+          <button type="button" id="btnOpenReportFloating" class="btn btn-accent btn-sm hidden">
+            📊 Bölgenin Akustik Haritasını Aç
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAĞ PANEL: TELEMETRİ, GÜVENLİK KATMANI VE AKUSTİK ÖZNİTELİKLER -->
+    <aside class="panel panel-right">
+      <section class="card">
+        <div class="card-header">
+          <h2>Enerji ve Güvenlik Katmanı</h2>
+          <span class="badge badge-safe" id="safetyBadge">0 İHLAL</span>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-head">
+            <span>Kalan Enerji Bütçesi</span>
+            <strong id="batteryText" class="mono">100.0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="rthMarker" class="rth-marker" style="left: 18%" title="Güvenli Dönüş Enerji Rezervi (%18)"></div>
+            <div id="batteryBar" class="progress-fill fill-energy" style="width: 100%"></div>
+          </div>
+          <div class="meter-sub">
+            <span>Güvenli Dönüş Rezervi: %18</span>
+            <span id="energySpentText">Tüketim: 0.0 Wh</span>
+          </div>
+        </div>
+
+        <div class="safety-grid">
+          <div class="stat-box">
+            <span class="stat-label">Çarpışma Mesafesi</span>
+            <strong id="clearanceVal" class="mono text-ok">≥ 0.35 m</strong>
+            <small id="maskedClearanceCount">Maskelenen: 0 düğüm</small>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Yüzey Eğim Sınırı</span>
+            <strong id="slopeVal" class="mono text-ok">≤ 30.0°</strong>
+            <small id="maskedSlopeCount">Maskelenen: 0 düğüm</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>4-Mikrofon Akustik Öznitelikler</h2>
+          <span id="octaveTag" class="tag">250–2000 Hz</span>
+        </div>
+
+        <div class="octave-bars" id="octaveBars">
+          <div class="oct-col">
+            <div class="oct-bar-wrap"><div class="oct-bar" id="oct250" style="height: 8%"></div></div>
+            <span>250 Hz</span>
+          </div>
+          <div class="oct-col">
+            <div class="oct-bar-wrap"><div class="oct-bar" id="oct500" style="height: 8%"></div></div>
+            <span>500 Hz</span>
+          </div>
+          <div class="oct-col">
+            <div class="oct-bar-wrap"><div class="oct-bar" id="oct1000" style="height: 8%"></div></div>
+            <span>1 kHz</span>
+          </div>
+          <div class="oct-col">
+            <div class="oct-bar-wrap"><div class="oct-bar" id="oct2000" style="height: 8%"></div></div>
+            <span>2 kHz</span>
+          </div>
+        </div>
+
+        <div class="feature-grid">
+          <div class="feat-item">
+            <span>GCC-PHAT Tutarlılık</span>
+            <strong id="featGcc" class="mono">—</strong>
+          </div>
+          <div class="feat-item">
+            <span>SRP-PHAT Gücü</span>
+            <strong id="featSrp" class="mono">—</strong>
+          </div>
+          <div class="feat-item">
+            <span>C50 / RT60 Yankı</span>
+            <strong id="featReverb" class="mono">—</strong>
+          </div>
+          <div class="feat-item">
+            <span>Etkin SNR / Gölge</span>
+            <strong id="featSnr" class="mono">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Canlı 0.5 m GP Önizleme &amp; Belirsizlik</h2>
+          <span id="uncertaintyPct" class="mono-dim">Belirsizlik: 100%</span>
+        </div>
+        <div class="mini-maps-row">
+          <div class="mini-map-box">
+            <canvas id="miniGpCanvas" width="168" height="168"></canvas>
+            <span>24×24 İletkenlik (μ)</span>
+          </div>
+          <div class="mini-chart-box">
+            <canvas id="miniUncertCanvas" width="168" height="168"></canvas>
+            <span>Belirsizlik Azaltma Hızı</span>
+          </div>
+        </div>
+        <div class="kpi-strip">
+          <div>
+            <span>Bulunan Pencere</span>
+            <strong id="kpiWindows" class="text-cyan">0</strong>
+          </div>
+          <div>
+            <span>Sessiz Boşluk</span>
+            <strong id="kpiSilent" class="text-purple">0</strong>
+          </div>
+          <div>
+            <span>Sahte Yankı Elenen</span>
+            <strong id="kpiEchoRejected" class="text-amber">0</strong>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- SONUÇ MODALI: SEÇİLEN BÖLGENİN 3B / 2B AKUSTİK İLETKENLİK VE DUYULABİLİRLİK HARİTASI -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-eyebrow">TARAMA TAMAMLANDI • KARAR DESTEK ÇIKTISI (AFAD / USAR)</div>
+          <h2 id="reportTitle">Sektör Akustik İletkenlik ve Duyulabilirlik Haritası</h2>
+          <p id="reportSubtitle">12×12×4 m Enkaz Hacmi • 0.5 m Çözünürlüklü Bayesçi / Gauss Süreci Haritası • Sıfır Güvenlik İhlali</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnRescanOtherPolicy" class="btn btn-secondary">
+            ⇄ Politika Kıyaslamasını Gör
+          </button>
+          <button type="button" id="btnCloseReport" class="btn btn-primary">
+            3B Sahneye Dön / Başka Bölge Seç
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <!-- ÜST ÖZET METRİKLER -->
+        <div class="summary-kpis">
+          <div class="sum-card">
+            <span class="sum-label">Doğrulanan Duyulabilirlik Penceresi</span>
+            <strong id="repWindowsCount" class="text-cyan">0 Nokta</strong>
+            <small id="repCaptureRate">Boşluk Yakalama Oranı: —</small>
+          </div>
+          <div class="sum-card">
+            <span class="sum-label">Aktif Chirp Sessiz Boşluk Tespiti</span>
+            <strong id="repSilentCount" class="text-purple">0 Boşluk</strong>
+            <small>C50/RT60 rezonans doğrulamalı</small>
+          </div>
+          <div class="sum-card">
+            <span class="sum-label">Elenen Sahte Aynasal Yankı</span>
+            <strong id="repFalseEchoes" class="text-amber">0 Odak</strong>
+            <small>Çoklu bakış tutarlılığı ile elendi</small>
+          </div>
+          <div class="sum-card">
+            <span class="sum-label">Belirsizlik Azaltma &amp; Hata</span>
+            <strong id="repUncertDrop" class="text-ok">%0 Azalma</strong>
+            <small id="repMaeText">Ortalama Mutlak Hata: 2.4 dB (&lt;3.5 dB)</small>
+          </div>
+          <div class="sum-card">
+            <span class="sum-label">Enerji &amp; Güvenlik Raporu</span>
+            <strong id="repSafetyStatus" class="text-ok">0 İhlal</strong>
+            <small id="repEnergyUsed">Güvenli dönüş rezervi korundu</small>
+          </div>
+        </div>
+
+        <!-- HARİTA GÖRÜNÜMÜ VE KESİT ANALİZİ -->
+        <div class="report-grid">
+          <!-- SOL: 0.5m AKUSTİK İLETKENLİK VE DUYULABİLİRLİK PENCERELERİ HARİTASI -->
+          <div class="report-map-panel">
+            <div class="panel-bar">
+              <h3>0.5 m Akustik İletkenlik ve Duyulabilirlik Haritası (12×12 m)</h3>
+              <div class="segmented" id="reportMapTabs">
+                <button type="button" data-layer="conductivity" class="active">İletkenlik (dB)</button>
+                <button type="button" data-layer="uncertainty">Belirsizlik (σ)</button>
+                <button type="button" data-layer="combined">USAR Öncelik</button>
+              </div>
+            </div>
+            <div class="report-canvas-wrap">
+              <canvas id="reportMainMap" width="520" height="520"></canvas>
+              <div id="reportMapTooltip" class="map-tooltip hidden"></div>
+            </div>
+            <div class="colorbar-row">
+              <span>Düşük İletkenlik / Sağır Beton (-45 dB)</span>
+              <div class="colorbar-gradient"></div>
+              <span>Yüksek Duyulabilirlik Penceresi (0 dB)</span>
+            </div>
+          </div>
+
+          <!-- SAĞ: DİKEY ENKAZ KESİTİ (0-4m) + ÖNCELİKLİ DİNLEME NOKTALARI + PPO KIYASLAMASI -->
+          <div class="report-side-panel">
+            <div class="sub-panel">
+              <div class="panel-bar">
+                <h3>Dikey 3B Enkaz Kesiti ve Akustik Sızıntı Kanalları (Derinlik: 0–4 m)</h3>
+                <span id="sliceCoordLabel" class="mono-dim">Kesit: En Güçlü Pencere Hattı</span>
+              </div>
+              <canvas id="reportCrossSection" width="520" height="185"></canvas>
+            </div>
+
+            <div class="sub-panel">
+              <div class="panel-bar">
+                <h3>AFAD / USAR Saha Ekibi İçin Önerilen Dinleme Pencereleri</h3>
+                <span class="tag">Öncelik Sıralı</span>
+              </div>
+              <div id="priorityWindowTable" class="window-table-wrap"></div>
+            </div>
+
+            <div class="sub-panel" id="benchmarkSection">
+              <div class="panel-bar">
+                <h3>Algoritma Kıyaslaması (Aynı Sektör Üzerinde Sınama)</h3>
+                <span class="tag">PPO vs Izgara vs Açgözlü</span>
+              </div>
+              <canvas id="reportBenchmarkCanvas" width="520" height="155"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODÜLER SİMÜLASYON BETİKLERİ (Hem file:// hem http:// ile doğrudan çalışır) -->
+  <script src="js/audio_synth.js"></script>
+  <script src="js/acoustics_world.js"></script>
+  <script src="js/ppo_mapper.js"></script>
+  <script src="js/renderer3d.js"></script>
+  <script src="js/map_report.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

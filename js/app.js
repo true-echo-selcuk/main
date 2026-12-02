@@ -1,0 +1,722 @@
+/**
+ * ECHO-SAR 3B — Ana Uygulama Denetleyicisi
+ * Deprem bölgesi seçimi, İHA uçuş/dur-dinle animasyon döngüsü, canlı telemetri ve sonuç akustik harita raporu
+ */
+(function (global) {
+  'use strict';
+
+  const Sim = (global.EchoSar = global.EchoSar || {});
+
+  const els = {
+    policySelect: document.getElementById('policySelect'),
+    overlaySelect: document.getElementById('overlaySelect'),
+    speedGroup: document.getElementById('speedGroup'),
+    btnXray: document.getElementById('btnXray'),
+    btnAudio: document.getElementById('btnAudio'),
+    btnResetZone: document.getElementById('btnResetZone'),
+    btnNewScene: document.getElementById('btnNewScene'),
+    sectorList: document.getElementById('sectorList'),
+    simStateBadge: document.getElementById('simStateBadge'),
+    modulePipeline: document.getElementById('modulePipeline'),
+    stepCounter: document.getElementById('stepCounter'),
+    eventLog: document.getElementById('eventLog'),
+    simCanvas: document.getElementById('simCanvas'),
+    hudPrompt: document.getElementById('hudPrompt'),
+    hudPromptText: document.getElementById('hudPromptText'),
+    uavLivePill: document.getElementById('uavLivePill'),
+    pillState: document.getElementById('pillState'),
+    pillMode: document.getElementById('pillMode'),
+    pillSelfNoise: document.getElementById('pillSelfNoise'),
+    hoverTooltip: document.getElementById('hoverTooltip'),
+    btnOpenReportFloating: document.getElementById('btnOpenReportFloating'),
+    batteryText: document.getElementById('batteryText'),
+    batteryBar: document.getElementById('batteryBar'),
+    energySpentText: document.getElementById('energySpentText'),
+    clearanceVal: document.getElementById('clearanceVal'),
+    maskedClearanceCount: document.getElementById('maskedClearanceCount'),
+    slopeVal: document.getElementById('slopeVal'),
+    maskedSlopeCount: document.getElementById('maskedSlopeCount'),
+    oct250: document.getElementById('oct250'),
+    oct500: document.getElementById('oct500'),
+    oct1000: document.getElementById('oct1000'),
+    oct2000: document.getElementById('oct2000'),
+    featGcc: document.getElementById('featGcc'),
+    featSrp: document.getElementById('featSrp'),
+    featReverb: document.getElementById('featReverb'),
+    featSnr: document.getElementById('featSnr'),
+    uncertaintyPct: document.getElementById('uncertaintyPct'),
+    miniGpCanvas: document.getElementById('miniGpCanvas'),
+    miniUncertCanvas: document.getElementById('miniUncertCanvas'),
+    kpiWindows: document.getElementById('kpiWindows'),
+    kpiSilent: document.getElementById('kpiSilent'),
+    kpiEchoRejected: document.getElementById('kpiEchoRejected'),
+
+    // Sonuç Modalı
+    reportModal: document.getElementById('reportModal'),
+    reportTitle: document.getElementById('reportTitle'),
+    reportSubtitle: document.getElementById('reportSubtitle'),
+    btnRescanOtherPolicy: document.getElementById('btnRescanOtherPolicy'),
+    btnCloseReport: document.getElementById('btnCloseReport'),
+    repWindowsCount: document.getElementById('repWindowsCount'),
+    repCaptureRate: document.getElementById('repCaptureRate'),
+    repSilentCount: document.getElementById('repSilentCount'),
+    repFalseEchoes: document.getElementById('repFalseEchoes'),
+    repUncertDrop: document.getElementById('repUncertDrop'),
+    repMaeText: document.getElementById('repMaeText'),
+    repSafetyStatus: document.getElementById('repSafetyStatus'),
+    repEnergyUsed: document.getElementById('repEnergyUsed'),
+    reportMapTabs: document.getElementById('reportMapTabs'),
+    reportMainMap: document.getElementById('reportMainMap'),
+    reportMapTooltip: document.getElementById('reportMapTooltip'),
+    sliceCoordLabel: document.getElementById('sliceCoordLabel'),
+    reportCrossSection: document.getElementById('reportCrossSection'),
+    priorityWindowTable: document.getElementById('priorityWindowTable'),
+    reportBenchmarkCanvas: document.getElementById('reportBenchmarkCanvas'),
+    benchmarkSection: document.getElementById('benchmarkSection')
+  };
+
+  const state = {
+    seedCounter: 20261202,
+    world: null,
+    renderer: null,
+    audio: new Sim.AcousticAudioSynth(),
+    speedMult: 1,
+    activeSector: null,
+    session: null,
+
+    // Görev Fazı: 'IDLE' | 'TRANSIT_TO_SECTOR' | 'MOVE_TO_NODE' | 'STOP_AND_LISTEN' | 'RETURN_HOME' | 'DONE'
+    phase: 'IDLE',
+    flightFrom: null,
+    flightTo: null,
+    flightProgress: 0,
+    flightDurationSec: 1.0,
+    pendingAction: null,
+    dwellRemainingSec: 0,
+
+    // Rapor Görüntüleme Durumu
+    currentReport: null,
+    reportLayer: 'conductivity',
+    selectedSliceY: 6.0
+  };
+
+  function addLog(text, type) {
+    const div = document.createElement('div');
+    div.className = `log-entry ${type || ''}`;
+    div.textContent = text;
+    els.eventLog.prepend(div);
+    while (els.eventLog.children.length > 40) {
+      els.eventLog.removeChild(els.eventLog.lastChild);
+    }
+  }
+
+  function highlightModule(modIndex) {
+    const items = els.modulePipeline.querySelectorAll('li');
+    items.forEach(li => {
+      const m = Number(li.getAttribute('data-mod'));
+      li.classList.toggle('active', m === modIndex || modIndex === 0);
+    });
+  }
+
+  function renderSectorCards() {
+    els.sectorList.innerHTML = '';
+    for (const sec of state.world.sectors) {
+      const isSelected = state.activeSector && state.activeSector.id === sec.id;
+      const isScanning = isSelected && state.phase !== 'IDLE' && state.phase !== 'DONE';
+
+      const item = document.createElement('div');
+      item.className = `sector-item ${isSelected ? 'selected' : ''} ${sec.scanned ? 'scanned' : ''}`;
+      item.innerHTML = `
+        <div class="sector-top">
+          <span class="sector-name">${sec.code} • ${sec.name}</span>
+          <span class="sector-status ${isScanning ? 'scanning' : sec.scanned ? 'done' : ''}">
+            ${isScanning ? 'TARANIYOR' : sec.scanned ? 'HARİTALANDI' : 'HAZIR'}
+          </span>
+        </div>
+        <div class="sector-meta">
+          <span>${sec.densityLabel}</span>
+          <span>${sec.noiseLevelLabel}</span>
+        </div>
+      `;
+      item.addEventListener('click', () => startSectorMission(sec));
+      els.sectorList.appendChild(item);
+    }
+  }
+
+  /**
+   * Kullanıcı 3B sahneden veya sol listeden bir enkaz bölgesine tıkladığında görevi başlatır!
+   */
+  function startSectorMission(sector) {
+    if (!sector) return;
+
+    // Eğer taranmış bir sektöre tekrar tıklanırsa ve aktif tarama yoksa doğrudan yeniden tarama başlatabilir
+    state.activeSector = sector;
+    const policy = els.policySelect.value;
+    state.session = new Sim.ExplorationSession(sector, policy, sector.seed + Math.floor(Math.random() * 900));
+
+    state.renderer.activeSector = sector;
+    state.renderer.session = state.session;
+    state.renderer.focusSector(sector);
+
+    els.reportModal.classList.add('hidden');
+    els.btnOpenReportFloating.classList.add('hidden');
+    els.uavLivePill.classList.remove('hidden');
+
+    els.simStateBadge.textContent = 'TARAMA AKTİF';
+    els.simStateBadge.className = 'badge badge-active';
+
+    els.maskedSlopeCount.textContent = `Maskelenen: ${sector.maskedSlopeNodes} düğüm`;
+    els.maskedClearanceCount.textContent = `Maskelenen: ${sector.maskedClearanceNodes} düğüm`;
+
+    // İlk hedef düğümü MaskablePPO (veya seçili politika) ile belirle
+    const firstAction = state.session.selectNextAction();
+    state.pendingAction = firstAction;
+
+    // İHA üsten (veya mevcut konumundan) seçilen sektöre havalanır
+    const uav = state.renderer.uav;
+    uav.trail = [{ wx: uav.wx, wy: uav.wy, wz: Math.max(1.2, uav.wz) }];
+    state.flightFrom = { wx: uav.wx, wy: uav.wy, wz: uav.wz };
+    state.flightTo = {
+      wx: firstAction.node.wx,
+      wy: firstAction.node.wy,
+      wz: firstAction.node.wz + 0.24
+    };
+    state.flightProgress = 0;
+    const dist = Sim.dist3(state.flightFrom.wx, state.flightFrom.wy, state.flightFrom.wz, state.flightTo.wx, state.flightTo.wy, state.flightTo.wz);
+    state.flightDurationSec = Sim.clamp(0.75 + dist * 0.045, 0.85, 2.2);
+    state.phase = 'TRANSIT_TO_SECTOR';
+
+    uav.state = 'FLYING';
+    uav.rotorSpeed = 28.0;
+    uav.listenMode = null;
+    state.audio.setFlightState(true, false);
+
+    const policyLabel =
+      policy === 'ppo' ? 'MaskablePPO' : policy === 'grid' ? 'Sabit Izgara' : 'Açgözlü İzleme';
+
+    els.hudPromptText.innerHTML = `<strong>${sector.code} (${sector.name}):</strong> İHA bölgeye yönlendirildi • Politika: ${policyLabel}`;
+    els.eventLog.innerHTML = '';
+    addLog(`[M1] ${sector.code} 12×12×4 m enkaz hacmi yüklendi (${sector.slabs.length} eğik plaka).`, 'info');
+    addLog(`[M5] Güvenlik katmanı aktif: ${sector.maskedSlopeNodes} dik eğim (>30°) ve ${sector.maskedClearanceNodes} dar engel (<0.35m) maskelendi.`, 'info');
+    addLog(`[İHA] Kalkış yapıldı → İlk hedef (${firstAction.node.lx.toFixed(1)}m, ${firstAction.node.ly.toFixed(1)}m).`, 'info');
+
+    highlightModule(5);
+    updateTelemetryUI(null);
+    renderSectorCards();
+  }
+
+  function advanceToNextDecision() {
+    const nextAction = state.session.selectNextAction();
+    if (!nextAction || state.session.finished) {
+      beginReturnToHome();
+      return;
+    }
+
+    state.pendingAction = nextAction;
+    const uav = state.renderer.uav;
+    state.flightFrom = { wx: uav.wx, wy: uav.wy, wz: uav.wz };
+    state.flightTo = {
+      wx: nextAction.node.wx,
+      wy: nextAction.node.wy,
+      wz: nextAction.node.wz + 0.24
+    };
+    state.flightProgress = 0;
+    const d = Sim.dist3(state.flightFrom.wx, state.flightFrom.wy, state.flightFrom.wz, state.flightTo.wx, state.flightTo.wy, state.flightTo.wz);
+    state.flightDurationSec = Sim.clamp(0.42 + d * 0.085, 0.45, 1.25);
+    state.phase = 'MOVE_TO_NODE';
+
+    uav.state = 'FLYING';
+    uav.rotorSpeed = 28.0;
+    uav.listenMode = null;
+    state.audio.setFlightState(true, false);
+
+    els.pillState.textContent = 'KONUMLANIYOR';
+    els.pillSelfNoise.textContent = '63.5 dB (Tahrik Açık)';
+    els.pillMode.textContent = Sim.MODE_META[nextAction.mode].shortLabel;
+    els.pillMode.className = `mode-chip ${Sim.MODE_META[nextAction.mode].chipClass}`;
+    highlightModule(5);
+  }
+
+  function enterStopAndListen() {
+    const act = state.pendingAction;
+    const modeMeta = Sim.MODE_META[act.mode];
+    const uav = state.renderer.uav;
+
+    uav.wx = state.flightTo.wx;
+    uav.wy = state.flightTo.wy;
+    uav.wz = act.node.wz + 0.20;
+    uav.trail.push({ wx: uav.wx, wy: uav.wy, wz: uav.wz });
+
+    // DUR-DİNLE PROTOKOLÜ: Motorları kapat, öz gürültüyü sıfırla!
+    uav.state = 'LISTENING';
+    uav.rotorSpeed = 0.0;
+    uav.listenMode = act.mode;
+    state.phase = 'STOP_AND_LISTEN';
+    state.dwellRemainingSec = (modeMeta.dwellMs / 1000.0);
+
+    state.audio.setFlightState(false, true);
+    if (act.mode === 'active_chirp') {
+      const hasVoid = act.node.linkedVoidIdx >= 0 && act.node.trueConductivityDb > -18.0;
+      state.audio.playActiveChirp(hasVoid);
+    }
+
+    els.pillState.textContent = 'DUR-DİNLE (KAYITTA)';
+    els.pillSelfNoise.textContent = '0.0 dB (Motor Kapalı)';
+    els.pillMode.textContent = modeMeta.shortLabel;
+    els.pillMode.className = `mode-chip ${modeMeta.chipClass}`;
+
+    els.hudPromptText.innerHTML = `<strong>Adım ${state.session.stepIndex + 1}:</strong> (${act.node.lx.toFixed(1)}, ${act.node.ly.toFixed(1)}, ${act.node.lz.toFixed(1)} m) noktasında <strong>${modeMeta.label}</strong> uygulanıyor...`;
+    highlightModule(3);
+  }
+
+  function completeStopAndListenStep() {
+    const stepRes = state.session.executeAction(state.pendingAction);
+    const meas = stepRes.meas;
+    state.renderer.uav.lastMeas = meas;
+
+    highlightModule(4);
+    updateTelemetryUI(stepRes);
+
+    // Olay günlüğü mesajları
+    const coordStr = `(${meas.node.lx.toFixed(1)}, ${meas.node.ly.toFixed(1)}m)`;
+    if (meas.confirmedWindow) {
+      state.audio.playWindowConfirmed();
+      const winKind = meas.confirmedWindow.isSilentVoid
+        ? 'AKTİF CHIRP İLE SESSİZ BOŞLUK PENCERESİ'
+        : 'DUYULABİLİRLİK PENCERESİ';
+      addLog(
+        `✓ [Adım ${stepRes.stepIndex}] ${coordStr} → ${winKind} doğrulandı! (${meas.observedConductivityDb.toFixed(1)} dB, RT60: ${meas.rt60.toFixed(2)}s)`,
+        meas.confirmedWindow.isSilentVoid ? 'chirp' : 'win'
+      );
+    } else if (meas.isFalseEchoRejectedNow) {
+      state.audio.playEchoRejected();
+      addLog(
+        `✕ [Adım ${stepRes.stepIndex}] ${coordStr} → Çoklu bakış tutarlılığı ile SAHTE AYNASAL YANKI elendi!`,
+        'warn'
+      );
+    } else if (meas.isFalseEchoTriggered) {
+      addLog(
+        `⚠ [Adım ${stepRes.stepIndex}] ${coordStr} → Şüpheli yansıma tepe sinyali (${meas.observedConductivityDb.toFixed(1)} dB); doğrulama gerekecek.`,
+        'warn'
+      );
+    } else {
+      addLog(
+        `• [Adım ${stepRes.stepIndex}] ${coordStr} [${stepRes.modeMeta.label}] → İletkenlik: ${meas.observedConductivityDb.toFixed(1)} dB | Belirsizlik: %${stepRes.uncertPct.toFixed(0)}`,
+        meas.mode === 'active_chirp' ? 'chirp' : 'info'
+      );
+    }
+
+    advanceToNextDecision();
+  }
+
+  function beginReturnToHome() {
+    state.phase = 'RETURN_HOME';
+    const uav = state.renderer.uav;
+    const hp = state.world.homePad;
+
+    state.flightFrom = { wx: uav.wx, wy: uav.wy, wz: uav.wz };
+    state.flightTo = { wx: hp.wx, wy: hp.wy, wz: hp.wz + 0.22 };
+    state.flightProgress = 0;
+    state.flightDurationSec = 1.35;
+
+    uav.state = 'RETURNING';
+    uav.rotorSpeed = 26.0;
+    uav.listenMode = null;
+    state.audio.setFlightState(true, false);
+
+    els.pillState.textContent = 'ÜSSE GÜVENLİ DÖNÜŞ';
+    els.pillSelfNoise.textContent = '62.0 dB (Dönüş)';
+    els.hudPromptText.innerHTML = `<strong>Tarama Tamamlandı:</strong> ${state.session.finishReason}`;
+    addLog(`[M5] ${state.session.finishReason}`, 'info');
+  }
+
+  function finalizeMissionAndShowMap() {
+    state.phase = 'DONE';
+    const uav = state.renderer.uav;
+    uav.wx = state.flightTo.wx;
+    uav.wy = state.flightTo.wy;
+    uav.wz = state.flightTo.wz;
+    uav.state = 'IDLE';
+    uav.rotorSpeed = 0;
+    state.audio.setFlightState(false, false);
+
+    els.uavLivePill.classList.add('hidden');
+    els.simStateBadge.textContent = 'HARİTA HAZIR';
+    els.simStateBadge.className = 'badge badge-done';
+    highlightModule(0);
+
+    const sec = state.activeSector;
+    const summary = state.session.buildFinalSummary();
+    const benchmark = Sim.runBenchmarkSuite(sec, summary);
+
+    const reportObj = {
+      sector: sec,
+      gp: state.session.gp,
+      summary,
+      history: state.session.history,
+      benchmark
+    };
+    sec.scanned = true;
+    sec.lastReport = reportObj;
+    state.currentReport = reportObj;
+
+    renderSectorCards();
+    els.btnOpenReportFloating.classList.remove('hidden');
+    els.hudPromptText.innerHTML = `<strong>${sec.code} Akustik Haritası Hazır:</strong> Yeni bir enkaz bölgesine tıklayabilir veya mevcut haritayı inceleyebilirsiniz.`;
+
+    openReportModal(reportObj);
+  }
+
+  function updateTelemetryUI(stepRes) {
+    const sess = state.session;
+    if (!sess) return;
+
+    els.stepCounter.textContent = `Adım: ${sess.stepIndex}/${sess.maxSteps}`;
+    els.batteryText.textContent = `${sess.batteryPct.toFixed(1)}%`;
+    els.batteryBar.style.width = `${sess.batteryPct}%`;
+    const spentWh = ((100.0 - sess.batteryPct) / 100.0) * Sim.TOTAL_CAPACITY_WH;
+    els.energySpentText.textContent = `Tüketim: ${spentWh.toFixed(1)} Wh`;
+
+    const uncertPct = Math.round(sess.gp.getMeanUncertaintyRatio() * 100);
+    els.uncertaintyPct.textContent = `Belirsizlik: %${uncertPct}`;
+
+    const detectedVoids = state.activeSector.voids.filter(v => v.detected).length;
+    const silentVoids = state.activeSector.voids.filter(v => v.detected && v.isSilent).length;
+    const rejectedEchoes = state.activeSector.echoTraps.filter(t => t.rejected).length;
+
+    els.kpiWindows.textContent = String(detectedVoids);
+    els.kpiSilent.textContent = String(silentVoids);
+    els.kpiEchoRejected.textContent = String(rejectedEchoes);
+
+    if (stepRes && stepRes.meas) {
+      const m = stepRes.meas;
+      els.clearanceVal.textContent = `${m.node.clearanceM.toFixed(2)} m (≥0.35)`;
+      els.slopeVal.textContent = `${m.node.slopeDeg.toFixed(1)}° (≤30°)`;
+
+      els.oct250.style.height = `${m.octaveLevels[0]}%`;
+      els.oct500.style.height = `${m.octaveLevels[1]}%`;
+      els.oct1000.style.height = `${m.octaveLevels[2]}%`;
+      els.oct2000.style.height = `${m.octaveLevels[3]}%`;
+
+      els.featGcc.textContent = `${(m.gccConsistency * 100).toFixed(0)}% DOA`;
+      els.featSrp.textContent = `${m.srpPowerDb.toFixed(1)} dB`;
+      els.featReverb.textContent = `${m.c50.toFixed(1)}dB / ${m.rt60.toFixed(2)}s`;
+      els.featSnr.textContent =
+        m.shadowBenefitDb > 2.0
+          ? `${m.effectiveSnrDb.toFixed(1)} dB (+${m.shadowBenefitDb.toFixed(1)} Gölge)`
+          : `${m.effectiveSnrDb.toFixed(1)} dB`;
+    }
+
+    Sim.drawMiniGP(els.miniGpCanvas, state.activeSector, sess);
+    Sim.drawMiniUncertaintyCurve(els.miniUncertCanvas, sess);
+  }
+
+  /**
+   * Tarama Sonu 3B/2B Akustik İletkenlik ve Duyulabilirlik Haritası Modalını Açar
+   */
+  function openReportModal(rep) {
+    if (!rep) return;
+    const { sector, summary, benchmark } = rep;
+
+    const polName =
+      summary.policyType === 'ppo'
+        ? 'MaskablePPO Aktif Keşif Politikası'
+        : summary.policyType === 'grid'
+        ? 'Sabit Izgara Politikası'
+        : 'Açgözlü İzleme Politikası';
+
+    els.reportTitle.textContent = `${sector.code} (${sector.name}) — Akustik İletkenlik ve Duyulabilirlik Haritası`;
+    els.reportSubtitle.textContent = `12×12×4 m Hacim • 0.5 m Çözünürlüklü 3B Bayesçi GP • Politika: ${polName} • ${summary.steps} Dur-Dinle Adımı`;
+
+    els.repWindowsCount.textContent = `${summary.priorityWindows.length} Pencere`;
+    els.repCaptureRate.textContent = `İç Boşluk Yakalama: ${summary.detectedVoidsCount}/${summary.totalVoids} (%${Math.round(summary.captureRate * 100)})`;
+    els.repSilentCount.textContent = `${summary.silentDetectedCount} Boşluk`;
+    els.repFalseEchoes.textContent = `${summary.rejectedEchoCount}/${summary.totalEchoTraps} Elendi`;
+    els.repUncertDrop.textContent = `%${summary.uncertReductionPct} Azalma`;
+    els.repMaeText.textContent = `Ortalama Mutlak Hata: ${summary.maeDb.toFixed(2)} dB (<3.5 dB)`;
+    els.repSafetyStatus.textContent = `${summary.safetyViolations} İhlal`;
+    els.repEnergyUsed.textContent = `Kalan Batarya: %${summary.batteryLeftPct.toFixed(1)} (Rezerv ≥%18)`;
+
+    // Varsayılan kesit: en güçlü pencerenin Y koordinatı
+    state.selectedSliceY =
+      summary.priorityWindows.length > 0 ? summary.priorityWindows[0].node.ly : 6.0;
+    els.sliceCoordLabel.textContent = `Kesit Hattı: Y = ${state.selectedSliceY.toFixed(2)} m`;
+
+    // Öncelikli pencereler tablosunu oluştur
+    if (summary.priorityWindows.length === 0) {
+      els.priorityWindowTable.innerHTML = `<p class="helper-text">Bu politika ile yüksek güvenilirlikli pencere doğrulanamadı. MaskablePPO politikasını deneyin.</p>`;
+    } else {
+      let rowsHtml = `
+        <table class="win-table">
+          <thead>
+            <tr>
+              <th>Kod</th>
+              <th>Konum (X, Y, Z)</th>
+              <th>İletkenlik (μ±σ)</th>
+              <th>Tespit Türü</th>
+              <th>Güven</th>
+            </tr>
+          </thead>
+          <tbody>
+      `;
+      for (const pw of summary.priorityWindows) {
+        rowsHtml += `
+          <tr data-ly="${pw.node.ly}">
+            <td><strong class="${pw.isSilentDetected ? 'text-purple' : 'text-cyan'}">P#${pw.rank}</strong></td>
+            <td>(${pw.node.lx.toFixed(1)}, ${pw.node.ly.toFixed(1)}, ${pw.node.lz.toFixed(1)} m)</td>
+            <td>${pw.muDb.toFixed(1)} ± ${pw.stdDb.toFixed(1)} dB</td>
+            <td>${pw.voidType}</td>
+            <td class="text-ok">%${pw.confidence}</td>
+          </tr>
+        `;
+      }
+      rowsHtml += `</tbody></table>`;
+      els.priorityWindowTable.innerHTML = rowsHtml;
+
+      els.priorityWindowTable.querySelectorAll('tbody tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          state.selectedSliceY = Number(tr.getAttribute('data-ly'));
+          els.sliceCoordLabel.textContent = `Kesit Hattı: Y = ${state.selectedSliceY.toFixed(2)} m`;
+          refreshReportCanvases();
+        });
+      });
+    }
+
+    refreshReportCanvases();
+    Sim.renderBenchmarkChart(els.reportBenchmarkCanvas, benchmark);
+    els.reportModal.classList.remove('hidden');
+  }
+
+  function refreshReportCanvases() {
+    if (!state.currentReport) return;
+    Sim.renderReportMainMap(
+      els.reportMainMap,
+      state.currentReport,
+      state.reportLayer,
+      state.selectedSliceY
+    );
+    Sim.renderCrossSection(
+      els.reportCrossSection,
+      state.currentReport,
+      state.selectedSliceY
+    );
+  }
+
+  /**
+   * Ana 60 FPS Animasyon ve Görev Durum Makinesi Döngüsü
+   */
+  let prevTime = performance.now();
+  function tick(now) {
+    const rawDt = Math.min(0.05, (now - prevTime) / 1000.0);
+    prevTime = now;
+    const simDt = rawDt * state.speedMult;
+
+    if (
+      state.phase === 'TRANSIT_TO_SECTOR' ||
+      state.phase === 'MOVE_TO_NODE' ||
+      state.phase === 'RETURN_HOME'
+    ) {
+      state.flightProgress += simDt / state.flightDurationSec;
+      const t = Sim.clamp(state.flightProgress, 0, 1);
+      // Yumuşak S-eğrisi ve parabolik güvenli seyir irtifası
+      const smooth = t * t * (3 - 2 * t);
+      const arcLift =
+        state.phase === 'MOVE_TO_NODE'
+          ? Math.sin(t * Math.PI) * 1.15
+          : Math.sin(t * Math.PI) * 3.2;
+
+      const uav = state.renderer.uav;
+      const nx = state.flightFrom.wx + (state.flightTo.wx - state.flightFrom.wx) * smooth;
+      const ny = state.flightFrom.wy + (state.flightTo.wy - state.flightFrom.wy) * smooth;
+      const nz = state.flightFrom.wz + (state.flightTo.wz - state.flightFrom.wz) * smooth + arcLift;
+
+      if (Math.hypot(nx - uav.wx, ny - uav.wy) > 0.01) {
+        uav.yaw = Math.atan2(ny - uav.wy, nx - uav.wx);
+      }
+      uav.wx = nx;
+      uav.wy = ny;
+      uav.wz = nz;
+
+      if (t >= 1.0) {
+        if (state.phase === 'RETURN_HOME') {
+          finalizeMissionAndShowMap();
+        } else {
+          enterStopAndListen();
+        }
+      }
+    } else if (state.phase === 'STOP_AND_LISTEN') {
+      state.dwellRemainingSec -= simDt;
+      if (state.dwellRemainingSec <= 0) {
+        completeStopAndListenStep();
+      }
+    }
+
+    state.renderer.render(now, rawDt);
+    requestAnimationFrame(tick);
+  }
+
+  function initWorld(seed) {
+    state.world = Sim.createDisasterWorld(seed);
+    state.activeSector = null;
+    state.session = null;
+    state.phase = 'IDLE';
+    state.currentReport = null;
+
+    state.renderer.activeSector = null;
+    state.renderer.session = null;
+    state.renderer.setWorld(state.world);
+    state.renderer.focusOverview();
+
+    els.uavLivePill.classList.add('hidden');
+    els.btnOpenReportFloating.classList.add('hidden');
+    els.reportModal.classList.add('hidden');
+    els.simStateBadge.textContent = 'BEKLEMEDE';
+    els.simStateBadge.className = 'badge badge-idle';
+    els.hudPromptText.innerHTML = `<strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki herhangi bir enkaz sektörüne tıklayın.`;
+
+    els.eventLog.innerHTML = '';
+    addLog('Deprem bölgesi 3B modeli oluşturuldu (5 adet 12×12×4 m enkaz sektörü).', 'info');
+    addLog('Taramayı başlatmak için 3B sahnedeki veya üst listedeki bir bölgeye tıklayın.', 'info');
+
+    Sim.drawMiniGP(els.miniGpCanvas, null, null);
+    Sim.drawMiniUncertaintyCurve(els.miniUncertCanvas, null);
+    renderSectorCards();
+  }
+
+  function bindUI() {
+    state.renderer = new Sim.Scene3DRenderer(els.simCanvas, {
+      onSelectSector: sec => {
+        startSectorMission(sec);
+      },
+      onHoverSector: (sec, mx, my) => {
+        if (!sec) {
+          els.hoverTooltip.classList.add('hidden');
+          return;
+        }
+        els.hoverTooltip.classList.remove('hidden');
+        els.hoverTooltip.style.left = `${Math.min(mx + 16, state.renderer.width - 245)}px`;
+        els.hoverTooltip.style.top = `${Math.max(16, my - 18)}px`;
+        els.hoverTooltip.innerHTML = `
+          <strong class="text-cyan">${sec.code} • ${sec.name}</strong><br/>
+          <span>Hacim: 12×12×4 m • ${sec.slabs.length} Eğik Plaka</span><br/>
+          <span>Ortam: ${sec.noiseLevelLabel}</span><br/>
+          <em style="color:#34d399">${sec.scanned ? '↻ Yeniden taramak için tıklayın' : '▶ İHA taramasını başlatmak için tıklayın'}</em>
+        `;
+      }
+    });
+
+    els.overlaySelect.addEventListener('change', () => {
+      state.renderer.overlayMode = els.overlaySelect.value;
+    });
+
+    els.speedGroup.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        els.speedGroup.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.speedMult = Number(btn.getAttribute('data-speed')) || 1;
+      });
+    });
+
+    els.btnXray.addEventListener('click', () => {
+      state.renderer.showXray = !state.renderer.showXray;
+      els.btnXray.classList.toggle('xray-on', state.renderer.showXray);
+      els.btnXray.innerHTML = `<span class="xray-dot"></span> İç Boşluk Röntgeni: ${state.renderer.showXray ? 'Açık' : 'Kapalı'}`;
+    });
+
+    els.btnAudio.addEventListener('click', () => {
+      const next = !state.audio.enabled;
+      state.audio.setEnabled(next);
+      els.btnAudio.classList.toggle('active', next);
+      els.btnAudio.textContent = next ? '🔊 Ses: Açık' : '🔇 Ses: Kapalı';
+    });
+
+    els.btnResetZone.addEventListener('click', () => {
+      state.renderer.focusOverview();
+    });
+
+    els.btnNewScene.addEventListener('click', () => {
+      state.audio.setFlightState(false, false);
+      state.seedCounter += 137;
+      initWorld(state.seedCounter);
+    });
+
+    els.btnOpenReportFloating.addEventListener('click', () => {
+      if (state.currentReport) openReportModal(state.currentReport);
+    });
+
+    els.btnCloseReport.addEventListener('click', () => {
+      els.reportModal.classList.add('hidden');
+    });
+
+    els.btnRescanOtherPolicy.addEventListener('click', () => {
+      els.benchmarkSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    // Rapor Haritası Sekmeleri
+    els.reportMapTabs.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        els.reportMapTabs.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.reportLayer = btn.getAttribute('data-layer');
+        refreshReportCanvases();
+      });
+    });
+
+    // Rapor Haritası Üzerinde Fare Gezinme (Hover Koordinat + Tıklayınca Kesit Güncelleme)
+    els.reportMainMap.addEventListener('mousemove', e => {
+      if (!state.currentReport) return;
+      const rect = els.reportMainMap.getBoundingClientRect();
+      const scaleX = els.reportMainMap.width / rect.width;
+      const scaleY = els.reportMainMap.height / rect.height;
+      const cx = (e.clientX - rect.left) * scaleX;
+      const cy = (e.clientY - rect.top) * scaleY;
+      const pad = 34;
+      const mapW = els.reportMainMap.width - pad * 2;
+      const mapH = els.reportMainMap.height - pad * 2;
+
+      if (cx < pad || cx > pad + mapW || cy < pad || cy > pad + mapH) {
+        els.reportMapTooltip.classList.add('hidden');
+        return;
+      }
+
+      const lx = ((cx - pad) / mapW) * 12.0;
+      const ly = ((pad + mapH - cy) / mapH) * 12.0;
+      const gx = Sim.clamp(Math.floor(lx / 0.5), 0, 23);
+      const gy = Sim.clamp(Math.floor(ly / 0.5), 0, 23);
+      const idx = gy * 24 + gx;
+      const nd = state.currentReport.sector.nodes[idx];
+      const mu = state.currentReport.gp.mean[idx];
+      const std = state.currentReport.gp.getStd(idx);
+
+      els.reportMapTooltip.classList.remove('hidden');
+      els.reportMapTooltip.style.left = `${Math.min(e.clientX - rect.left + 12, rect.width - 195)}px`;
+      els.reportMapTooltip.style.top = `${Math.max(8, e.clientY - rect.top - 58)}px`;
+      els.reportMapTooltip.innerHTML = `
+        Konum: (${lx.toFixed(2)}, ${ly.toFixed(2)}, ${nd.lz.toFixed(2)} m)<br/>
+        İletkenlik (μ): <strong>${mu.toFixed(1)} dB</strong><br/>
+        Belirsizlik (σ): ±${std.toFixed(1)} dB<br/>
+        Eğim: ${nd.slopeDeg.toFixed(1)}° ${nd.safeStatic ? '✓' : '⚠ Maskeli'}
+      `;
+    });
+
+    els.reportMainMap.addEventListener('mouseleave', () => {
+      els.reportMapTooltip.classList.add('hidden');
+    });
+
+    els.reportMainMap.addEventListener('click', e => {
+      if (!state.currentReport) return;
+      const rect = els.reportMainMap.getBoundingClientRect();
+      const cy = (e.clientY - rect.top) * (els.reportMainMap.height / rect.height);
+      const pad = 34;
+      const mapH = els.reportMainMap.height - pad * 2;
+      if (cy >= pad && cy <= pad + mapH) {
+        state.selectedSliceY = Sim.clamp(((pad + mapH - cy) / mapH) * 12.0, 0.2, 11.8);
+        els.sliceCoordLabel.textContent = `Kesit Hattı: Y = ${state.selectedSliceY.toFixed(2)} m`;
+        refreshReportCanvases();
+      }
+    });
+  }
+
+  bindUI();
+  initWorld(state.seedCounter);
+  requestAnimationFrame(tick);
+})(window);
