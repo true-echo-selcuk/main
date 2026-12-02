@@ -118,14 +118,31 @@
     ctx.stroke();
   }
 
+  function prepareHiDpiCanvas(canvas, fallbackW, targetH) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(220, Math.round(rect.width || fallbackW));
+    const H = Math.max(120, Math.round(targetH));
+    if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas._logicalW = W;
+    canvas._logicalH = H;
+    return { ctx, W, H };
+  }
+
   /**
    * Bilineer enterpolasyonlu yüksek çözünürlüklü 12×12 m Akustik Harita Raporu Çizimi
    */
   function renderReportMainMap(canvas, reportData, layerMode, selectedSliceY) {
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width;
-    const H = canvas.height;
-    const pad = 34;
+    const rect = canvas.getBoundingClientRect();
+    const side = Math.max(240, Math.min(520, Math.round(rect.width || 520)));
+    const { ctx, W, H } = prepareHiDpiCanvas(canvas, 520, side);
+    const pad = W < 360 ? 26 : 34;
+    canvas._pad = pad;
     const mapW = W - pad * 2;
     const mapH = H - pad * 2;
 
@@ -303,15 +320,16 @@
    * Dikey 3B Enkaz Kesiti (Derinlik Z: 0–4 m) — Yüzeydeki duyulabilirlik pencerelerinin iç boşluklarla bağını gösterir
    */
   function renderCrossSection(canvas, reportData, sliceY) {
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width;
-    const H = canvas.height;
+    const rect = canvas.getBoundingClientRect();
+    const targetW = Math.max(240, Math.round(rect.width || 520));
+    const targetH = targetW < 380 ? 170 : 185;
+    const { ctx, W, H } = prepareHiDpiCanvas(canvas, 520, targetH);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#070d18';
     ctx.fillRect(0, 0, W, H);
 
     const { sector, gp, summary } = reportData;
-    const padL = 36, padR = 16, padT = 20, padB = 24;
+    const padL = W < 360 ? 30 : 36, padR = 14, padT = 20, padB = 24;
     const pw = W - padL - padR;
     const ph = H - padT - padB;
 
@@ -419,9 +437,11 @@
    * MaskablePPO vs Sabit Izgara vs Açgözlü İzleme Performans Kıyaslaması Grafiği
    */
   function renderBenchmarkChart(canvas, benchResults) {
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width;
-    const H = canvas.height;
+    const rect = canvas.getBoundingClientRect();
+    const targetW = Math.max(240, Math.round(rect.width || 520));
+    const isCompact = targetW < 430;
+    const targetH = isCompact ? 210 : 155;
+    const { ctx, W, H } = prepareHiDpiCanvas(canvas, 520, targetH);
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#070d18';
     ctx.fillRect(0, 0, W, H);
@@ -434,8 +454,47 @@
       { key: 'greedy', label: 'Açgözlü İzleme (Klasik)', col1: '#f59e0b', col2: '#fbbf24' }
     ];
 
+    if (isCompact) {
+      const padL = 12, padR = 44, padT = 30, rowH = 58;
+      const barMaxW = Math.max(60, W - padL - padR);
+
+      ctx.font = '600 9.5px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#10b981';
+      ctx.fillText('■ Yakalama (%)', padL, 15);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillText('■ Belirsizlik Azaltma (%)', padL + 98, 15);
+
+      rows.forEach((r, idx) => {
+        const res = benchResults[r.key];
+        if (!res) return;
+        const yBase = padT + idx * rowH;
+        const capPct = Math.round(res.captureRate * 100);
+        const uncPct = res.uncertReductionPct;
+
+        ctx.fillStyle = idx === 0 ? '#f8fafc' : '#cbd5e1';
+        ctx.font = idx === 0 ? '700 11px Inter, sans-serif' : '500 10.5px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(r.label, padL, yBase + 11);
+
+        const w1 = Math.max(6, (capPct / 100) * barMaxW);
+        ctx.fillStyle = r.col1;
+        ctx.fillRect(padL, yBase + 16, w1, 10);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '700 10px JetBrains Mono, monospace';
+        ctx.fillText(`%${capPct}`, padL + w1 + 5, yBase + 25);
+
+        const w2 = Math.max(6, (uncPct / 100) * barMaxW);
+        ctx.fillStyle = r.col2;
+        ctx.fillRect(padL, yBase + 30, w2, 10);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`%${uncPct}`, padL + w2 + 5, yBase + 39);
+      });
+      return;
+    }
+
     const padL = 165, padR = 54, padT = 24, rowH = 40;
-    const barMaxW = W - padL - padR;
+    const barMaxW = Math.max(80, W - padL - padR);
 
     // Üst açıklama
     ctx.font = '600 10px Inter, sans-serif';

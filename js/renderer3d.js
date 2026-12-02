@@ -104,6 +104,10 @@
       this._bindEvents();
       this.resize();
       window.addEventListener('resize', () => this.resize());
+      if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+        this._resizeObserver = new ResizeObserver(() => this.resize());
+        this._resizeObserver.observe(this.canvas.parentElement);
+      }
     }
 
     setWorld(world) {
@@ -138,12 +142,14 @@
     }
 
     resize() {
-      const rect = this.canvas.parentElement.getBoundingClientRect();
+      const parent = this.canvas.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      this.width = Math.max(300, rect.width);
-      this.height = Math.max(240, rect.height);
-      this.canvas.width = Math.floor(this.width * dpr);
-      this.canvas.height = Math.floor(this.height * dpr);
+      this.width = Math.max(1, Math.round(rect.width));
+      this.height = Math.max(1, Math.round(rect.height));
+      this.canvas.width = Math.max(1, Math.floor(this.width * dpr));
+      this.canvas.height = Math.max(1, Math.floor(this.height * dpr));
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
@@ -227,6 +233,106 @@
         },
         { passive: false }
       );
+
+      // Dokunmatik Ekran Desteği (Tek parmak döndürme + dokunarak sektör seçme, iki parmak yakınlaştırma & kaydırma)
+      let touchMode = null; // 'orbit' | 'pinch'
+      let tLastX = 0;
+      let tLastY = 0;
+      let tMovedDist = 0;
+      let lastPinchDist = 0;
+      let lastMidX = 0;
+      let lastMidY = 0;
+
+      this.canvas.addEventListener(
+        'touchstart',
+        e => {
+          if (e.touches.length === 1) {
+            touchMode = 'orbit';
+            tLastX = e.touches[0].clientX;
+            tLastY = e.touches[0].clientY;
+            tMovedDist = 0;
+          } else if (e.touches.length >= 2) {
+            touchMode = 'pinch';
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            lastPinchDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+            lastMidX = (t0.clientX + t1.clientX) * 0.5;
+            lastMidY = (t0.clientY + t1.clientY) * 0.5;
+          }
+        },
+        { passive: true }
+      );
+
+      this.canvas.addEventListener(
+        'touchmove',
+        e => {
+          if (!touchMode) return;
+          e.preventDefault();
+
+          if (touchMode === 'orbit' && e.touches.length === 1) {
+            const cx = e.touches[0].clientX;
+            const cy = e.touches[0].clientY;
+            const dx = cx - tLastX;
+            const dy = cy - tLastY;
+            tLastX = cx;
+            tLastY = cy;
+            tMovedDist += Math.hypot(dx, dy);
+
+            this.cam.goalYaw -= dx * 0.0075;
+            this.cam.goalPitch = Sim.clamp(this.cam.goalPitch + dy * 0.0065, 0.24, 1.38);
+            this.cam.yaw = this.cam.goalYaw;
+            this.cam.pitch = this.cam.goalPitch;
+          } else if (e.touches.length >= 2) {
+            touchMode = 'pinch';
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+            const midX = (t0.clientX + t1.clientX) * 0.5;
+            const midY = (t0.clientY + t1.clientY) * 0.5;
+
+            if (lastPinchDist > 0) {
+              const scaleRatio = lastPinchDist / dist;
+              this.cam.goalDist = Sim.clamp(this.cam.goalDist * scaleRatio, 12.0, 82.0);
+            }
+
+            const dMidX = midX - lastMidX;
+            const dMidY = midY - lastMidY;
+            const panScale = this.cam.dist * 0.0016;
+            const cosY = Math.cos(this.cam.yaw);
+            const sinY = Math.sin(this.cam.yaw);
+            this.cam.goalTx -= (-dMidX * sinY - dMidY * cosY * 0.7) * panScale;
+            this.cam.goalTy -= (dMidX * cosY - dMidY * sinY * 0.7) * panScale;
+
+            lastPinchDist = dist;
+            lastMidX = midX;
+            lastMidY = midY;
+          }
+        },
+        { passive: false }
+      );
+
+      this.canvas.addEventListener('touchend', e => {
+        if (touchMode === 'orbit' && tMovedDist < 12 && e.changedTouches.length > 0) {
+          const touch = e.changedTouches[0];
+          const rect = this.canvas.getBoundingClientRect();
+          const mx = touch.clientX - rect.left;
+          const my = touch.clientY - rect.top;
+          if (mx >= 0 && my >= 0 && mx <= this.width && my <= this.height) {
+            const hit = this.pickSectorAt(mx, my);
+            if (hit && this.callbacks.onSelectSector) {
+              this.callbacks.onSelectSector(hit);
+            }
+          }
+        }
+        if (e.touches.length === 0) {
+          touchMode = null;
+        } else if (e.touches.length === 1) {
+          touchMode = 'orbit';
+          tLastX = e.touches[0].clientX;
+          tLastY = e.touches[0].clientY;
+          tMovedDist = 999; // İki parmaktan tek parmağa düşerken yanlışlıkla tıklama tetikleme
+        }
+      });
     }
 
     _updateCameraMatrix() {
@@ -269,7 +375,8 @@
       const uz = rx * fy - ry * fx;
 
       this.basis = { fx, fy, fz, rx, ry, rz, ux, uy, uz };
-      this.focal = (this.height * 0.5) / Math.tan(c.fov * 0.5);
+      const effectiveSpan = Math.min(this.height, this.width / 1.18);
+      this.focal = (effectiveSpan * 0.5) / Math.tan(c.fov * 0.5);
     }
 
     project(wx, wy, wz) {
@@ -807,10 +914,13 @@
       // 6) Sektör Başlık Etiketi (Havada asılı taktik etiket)
       const labelSp = this.project(sec.wx, sec.wy, 4.35);
       if (labelSp) {
+        const isCompact = this.width < 480;
         const title = sec.scanned ? `✓ ${sec.code}` : sec.code;
-        ctx.font = '700 11.5px Inter, Segoe UI, sans-serif';
+        ctx.font = isCompact ? '700 10px Inter, Segoe UI, sans-serif' : '700 11.5px Inter, Segoe UI, sans-serif';
         ctx.textAlign = 'center';
-        const tw = Math.max(92, ctx.measureText(title).width + 18);
+        const padW = isCompact ? 12 : 18;
+        const boxH = isCompact ? 19 : 22;
+        const tw = Math.max(isCompact ? 72 : 92, ctx.measureText(title).width + padW);
         ctx.fillStyle = isSelected
           ? 'rgba(8, 47, 73, 0.92)'
           : isHovered
@@ -819,7 +929,7 @@
         ctx.strokeStyle = isSelected || isHovered ? '#22d3ee' : sec.scanned ? '#10b981' : 'rgba(148,163,184,0.4)';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.roundRect(labelSp.x - tw * 0.5, labelSp.y - 12, tw, 22, 6);
+        ctx.roundRect(labelSp.x - tw * 0.5, labelSp.y - boxH * 0.55, tw, boxH, 6);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = isSelected || isHovered ? '#67e8f9' : sec.scanned ? '#6ee7b7' : '#e2e8f0';

@@ -28,6 +28,7 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-deep);
   color: var(--text-main);
@@ -35,19 +36,42 @@ html, body {
   font-size: 13px;
   line-height: 1.4;
   user-select: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
 }
 
 /* ÜST ÇUBUK */
 .topbar {
-  height: 60px;
+  min-height: 60px;
+  height: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: linear-gradient(180deg, rgba(15, 24, 40, 0.98), rgba(10, 16, 28, 0.95));
+  border-bottom: 1px solid var(--border);
+  gap: 8px 14px;
+  flex-shrink: 0;
+  z-index: 40;
+}
+
+.topbar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  background: linear-gradient(180deg, rgba(15, 24, 40, 0.98), rgba(10, 16, 28, 0.95));
-  border-bottom: 1px solid var(--border);
-  gap: 12px;
-  z-index: 20;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.mobile-menu-toggle {
+  display: none;
+  flex-shrink: 0;
 }
 
 .brand {
@@ -93,15 +117,17 @@ html, body {
 
 .topbar-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
-  flex-shrink: 0;
+  gap: 8px 9px;
+  min-width: 0;
 }
 
 .control-group {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .control-group label {
@@ -122,6 +148,7 @@ select {
   font-family: inherit;
   outline: none;
   cursor: pointer;
+  max-width: 100%;
 }
 
 select:hover, select:focus {
@@ -226,9 +253,10 @@ select:hover, select:focus {
 
 /* ANA ÇALIŞMA ALANI */
 .workspace {
-  height: calc(100vh - 60px);
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 310px 1fr 330px;
+  grid-template-columns: clamp(260px, 21vw, 330px) minmax(0, 1fr) clamp(270px, 22vw, 350px);
   overflow: hidden;
 }
 
@@ -239,6 +267,8 @@ select:hover, select:focus {
   gap: 10px;
   padding: 10px;
   overflow-y: auto;
+  min-width: 0;
+  min-height: 0;
   z-index: 10;
 }
 
@@ -490,6 +520,8 @@ select:hover, select:focus {
   position: relative;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   background: radial-gradient(circle at 50% 35%, #101c2e 0%, #070b12 78%);
 }
@@ -499,30 +531,41 @@ select:hover, select:focus {
   height: 100%;
   display: block;
   cursor: grab;
+  touch-action: none;
 }
 
 #simCanvas:active {
   cursor: grabbing;
 }
 
-.hud-banner {
+.viewport-hud-top {
   position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.hud-banner {
+  align-self: center;
   background: rgba(10, 18, 32, 0.88);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(34, 211, 238, 0.42);
   padding: 8px 16px;
-  border-radius: 99px;
+  border-radius: 20px;
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
+  line-height: 1.35;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   pointer-events: none;
-  max-width: 90%;
-  white-space: nowrap;
+  max-width: min(100%, 780px);
+  white-space: normal;
 }
 
 .pulse-ring {
@@ -542,9 +585,7 @@ select:hover, select:focus {
 }
 
 .uav-live-pill {
-  position: absolute;
-  top: 62px;
-  left: 16px;
+  align-self: flex-start;
   background: rgba(10, 17, 30, 0.88);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border);
@@ -554,7 +595,8 @@ select:hover, select:focus {
   flex-direction: column;
   gap: 5px;
   pointer-events: none;
-  min-width: 225px;
+  min-width: 220px;
+  max-width: 100%;
 }
 
 .pill-row {
@@ -616,14 +658,20 @@ select:hover, select:focus {
   border-radius: 8px;
   padding: 6px 11px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   font-size: 11px;
   color: var(--text-muted);
+  max-width: 100%;
 }
 
 .camera-hint {
   pointer-events: auto;
+}
+
+.hint-touch {
+  display: none;
 }
 
 .legend-item {
@@ -792,7 +840,7 @@ select:hover, select:focus {
 /* MİNİ GP HARİTASI VE EĞRİ */
 .mini-maps-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -845,7 +893,7 @@ select:hover, select:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: clamp(6px, 2vw, 18px);
   z-index: 100;
 }
 
@@ -854,8 +902,9 @@ select:hover, select:focus {
 }
 
 .modal-card {
-  width: min(1240px, 97vw);
-  max-height: 94vh;
+  width: min(1240px, 100%);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - clamp(12px, 4vw, 36px));
   background: linear-gradient(180deg, #0f192b 0%, #09101d 100%);
   border: 1px solid rgba(56, 189, 248, 0.4);
   border-radius: 14px;
@@ -866,12 +915,13 @@ select:hover, select:focus {
 }
 
 .modal-header {
-  padding: 15px 20px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   background: rgba(15, 25, 44, 0.75);
 }
 
@@ -884,7 +934,7 @@ select:hover, select:focus {
 }
 
 .modal-header h2 {
-  font-size: 18px;
+  font-size: clamp(14.5px, 2vw, 18px);
   margin-top: 2px;
 }
 
@@ -895,6 +945,7 @@ select:hover, select:focus {
 
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
 }
@@ -902,6 +953,7 @@ select:hover, select:focus {
 .modal-body {
   padding: 16px 20px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -909,7 +961,7 @@ select:hover, select:focus {
 
 .summary-kpis {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -940,7 +992,7 @@ select:hover, select:focus {
 
 .report-grid {
   display: grid;
-  grid-template-columns: 545px 1fr;
+  grid-template-columns: minmax(400px, 46%) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -953,16 +1005,19 @@ select:hover, select:focus {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
 }
 
 .report-side-panel {
   display: flex;
   flex-direction: column;
   gap: 11px;
+  min-width: 0;
 }
 
 .panel-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -983,14 +1038,18 @@ select:hover, select:focus {
 #reportMainMap {
   width: 100%;
   max-width: 520px;
+  height: auto;
   aspect-ratio: 1 / 1;
   border-radius: 8px;
   border: 1px solid var(--border);
   cursor: crosshair;
+  touch-action: none;
 }
 
 #reportCrossSection, #reportBenchmarkCanvas {
   width: 100%;
+  height: auto;
+  display: block;
   border-radius: 8px;
   border: 1px solid rgba(94, 132, 184, 0.18);
   background: #070d18;
@@ -1026,12 +1085,15 @@ select:hover, select:focus {
 }
 
 .window-table-wrap {
-  max-height: 155px;
+  max-height: 175px;
   overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .win-table {
   width: 100%;
+  min-width: 440px;
   border-collapse: collapse;
   font-size: 11.5px;
 }
@@ -1056,14 +1118,347 @@ select:hover, select:focus {
   cursor: pointer;
 }
 
-@media (max-width: 1280px) {
-  .workspace {
-    grid-template-columns: 270px 1fr 290px;
+/* =========================================================
+   DUYARLI (RESPONSIVE) EKRAN BOYUTU KURALLARI
+   Ultra-Geniş -> Masaüstü -> Tablet -> Telefon -> Yatay Mobil
+   ========================================================= */
+
+@media (pointer: coarse) {
+  .hint-desktop {
+    display: none;
   }
+  .hint-touch {
+    display: inline;
+  }
+}
+
+/* Büyük / Ultra-Geniş Ekranlar (≥ 1680px) */
+@media (min-width: 1680px) {
+  body {
+    font-size: 14px;
+  }
+  .workspace {
+    grid-template-columns: clamp(320px, 20vw, 380px) minmax(0, 1fr) clamp(330px, 21vw, 400px);
+  }
+}
+
+/* Orta Boy Dizüstü Ekranlar (≤ 1360px) */
+@media (max-width: 1360px) {
+  .brand-text p {
+    display: none;
+  }
+  .workspace {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+  }
+}
+
+/* Küçük Dizüstü & Geniş Tablet (≤ 1200px) */
+@media (max-width: 1200px) {
   .report-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .summary-kpis {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Tablet Görünümü: 3B Sahne Üstte, Sol & Sağ Paneller Altta 2 Sütun (≤ 1080px) */
+@media (max-width: 1080px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+  }
+
+  .workspace {
+    flex: none;
+    height: auto;
+    overflow: visible;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "viewport viewport"
+      "left right";
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .viewport-shell {
+    grid-area: viewport;
+    height: clamp(360px, 58dvh, 560px);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .panel-left {
+    grid-area: left;
+    border-right: none;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: visible;
+  }
+
+  .panel-right {
+    grid-area: right;
+    border-left: none;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: visible;
+  }
+
+  .card-grow {
+    flex: initial;
+  }
+
+  .event-log {
+    max-height: 220px;
+  }
+
+  .hint-desktop {
+    display: none;
+  }
+  .hint-touch {
+    display: inline;
+  }
+}
+
+/* Kompakt Tablet & Mobil Üst Çubuk Çekmecesi (≤ 880px) */
+@media (max-width: 880px) {
+  .topbar {
+    padding: 8px 12px;
+  }
+
+  .topbar-head {
+    flex: 1 1 100%;
+  }
+
+  .mobile-menu-toggle {
+    display: inline-flex;
+  }
+
+  .topbar-controls {
+    display: none;
+    width: 100%;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
+  }
+
+  .topbar-controls.is-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+  }
+
+  .topbar-controls .control-group {
+    width: 100%;
+  }
+
+  .topbar-controls select,
+  .topbar-controls .segmented,
+  .topbar-controls .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .topbar-controls .segmented button {
+    flex: 1;
+    padding: 7px 8px;
+  }
+
+  .modal-header {
+    padding: 12px 14px;
+  }
+
+  .modal-actions {
+    width: 100%;
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 200px;
+    justify-content: center;
+  }
+
+  .modal-body {
+    padding: 12px 14px;
+  }
+}
+
+/* Mobil & Dikey Telefon Görünümü: Tek Sütun Akışı (≤ 680px) */
+@media (max-width: 680px) {
+  .brand-text h1 {
+    font-size: 13.5px;
+    white-space: normal;
+    line-height: 1.22;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "viewport"
+      "left"
+      "right";
+    gap: 10px;
+    padding: 8px;
+  }
+
+  .viewport-shell {
+    height: clamp(320px, 53dvh, 470px);
+  }
+
+  .viewport-hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .hud-banner {
+    padding: 6px 11px;
+    font-size: 11.5px;
+    border-radius: 12px;
+    width: 100%;
+  }
+
+  .uav-live-pill {
+    align-self: stretch;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 6px 10px;
+    gap: 4px 10px;
+    min-width: 0;
+  }
+
+  .pill-row {
+    font-size: 10.5px;
+    gap: 5px;
+  }
+
+  .viewport-footer {
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .legend-bar, .camera-hint {
+    padding: 5px 8px;
+    font-size: 10px;
+    gap: 5px 8px;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  #btnOpenReportFloating {
+    width: 100%;
+    justify-content: center;
+    padding: 7px 10px;
+  }
+
+  .summary-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .summary-kpis .sum-card:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .sum-card strong {
+    font-size: 15.5px;
+  }
+
+  .panel-bar {
+    align-items: flex-start;
+  }
+
+  #reportMapTabs {
+    width: 100%;
+    display: flex;
+  }
+
+  #reportMapTabs button {
+    flex: 1;
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+
+  .colorbar-row {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 10px;
+  }
+
+  .colorbar-gradient {
+    order: -1;
+    flex: 1 1 100%;
+  }
+}
+
+/* Çok Küçük Ekranlı Telefonlar (≤ 420px / 320px) */
+@media (max-width: 420px) {
+  .topbar-controls.is-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brand-badge {
+    padding: 5px 7px;
+    font-size: 11px;
+  }
+
+  .sector-top,
+  .sector-meta,
+  .card-header,
+  .meter-head,
+  .meter-sub {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .safety-grid,
+  .feature-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mini-maps-row {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+
+  .kpi-strip strong {
+    font-size: 13.5px;
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* Kısa Yükseklikli Yatay (Landscape) Mobil Ekranlar */
+@media (max-height: 520px) and (max-width: 1080px) {
+  .topbar {
+    min-height: 48px;
+    padding: 5px 12px;
+  }
+
+  .viewport-shell {
+    height: clamp(260px, 76dvh, 420px);
+  }
+
+  .legend-bar {
+    display: none;
   }
 }

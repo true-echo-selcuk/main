@@ -2,22 +2,35 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ECHO-SAR 3B | Pekiştirmeli Öğrenme Tabanlı Aktif Akustik Enkaz Keşif Simülatörü</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <!-- ÜST KOMUTA ÇUBUĞU -->
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-badge">3B-PPO</div>
-      <div class="brand-text">
-        <h1>ECHO-SAR 3B Akustik Keşif Simülatörü</h1>
-        <p>Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama</p>
+    <div class="topbar-head">
+      <div class="brand">
+        <div class="brand-badge">3B-PPO</div>
+        <div class="brand-text">
+          <h1>ECHO-SAR 3B Akustik Keşif Simülatörü</h1>
+          <p>Enkaz Altı Arama-Kurtarma İçin Pekiştirmeli Öğrenme Tabanlı Aktif 3B Akustik Keşif ve Duyulabilirlik Haritalama</p>
+        </div>
       </div>
+
+      <button
+        type="button"
+        id="btnMobileMenu"
+        class="btn mobile-menu-toggle"
+        aria-expanded="false"
+        aria-controls="topbarControls"
+        title="Simülasyon kontrollerini göster/gizle"
+      >
+        ⚙️ Kontroller
+      </button>
     </div>
 
-    <div class="topbar-controls">
+    <div class="topbar-controls" id="topbarControls">
       <div class="control-group" title="Keşif algoritmasını seçin (PDF Bölüm 3 & 10 Kıyaslaması)">
         <label for="policySelect">Keşif Politikası</label>
         <select id="policySelect">
@@ -130,28 +143,30 @@
     </aside>
 
     <!-- MERKEZ: 3B ETKİLEŞİMLİ DEPREM BÖLGESİ GÖRÜNÜMÜ -->
-    <section class="viewport-shell">
+    <section class="viewport-shell" id="viewportShell">
       <canvas id="simCanvas"></canvas>
 
       <!-- ÜST YÜZEN BİLGİ BANTLARI -->
-      <div class="hud-banner" id="hudPrompt">
-        <span class="pulse-ring"></span>
-        <span id="hudPromptText"><strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki herhangi bir enkaz sektörüne tıklayın.</span>
-      </div>
+      <div class="viewport-hud-top">
+        <div class="hud-banner" id="hudPrompt">
+          <span class="pulse-ring"></span>
+          <span id="hudPromptText"><strong>Deprem Bölgesi Hazır:</strong> Otonom İHA'yı yönlendirmek için sahnedeki herhangi bir enkaz sektörüne tıklayın.</span>
+        </div>
 
-      <!-- DUR-DİNLE & DİNLEME KİPİ CANLI GÖSTERGESİ -->
-      <div class="uav-live-pill hidden" id="uavLivePill">
-        <div class="pill-row">
-          <span class="pill-label">İHA Durumu:</span>
-          <strong id="pillState">UÇUŞTA</strong>
-        </div>
-        <div class="pill-row">
-          <span class="pill-label">Dinleme Kipi:</span>
-          <span id="pillMode" class="mode-chip">—</span>
-        </div>
-        <div class="pill-row">
-          <span class="pill-label">Öz Gürültü:</span>
-          <strong id="pillSelfNoise" class="mono">64.0 dB (Motor Açık)</strong>
+        <!-- DUR-DİNLE & DİNLEME KİPİ CANLI GÖSTERGESİ -->
+        <div class="uav-live-pill hidden" id="uavLivePill">
+          <div class="pill-row">
+            <span class="pill-label">İHA Durumu:</span>
+            <strong id="pillState">UÇUŞTA</strong>
+          </div>
+          <div class="pill-row">
+            <span class="pill-label">Dinleme Kipi:</span>
+            <span id="pillMode" class="mode-chip">—</span>
+          </div>
+          <div class="pill-row">
+            <span class="pill-label">Öz Gürültü:</span>
+            <strong id="pillSelfNoise" class="mono">64.0 dB (Motor Açık)</strong>
+          </div>
         </div>
       </div>
 
@@ -168,7 +183,8 @@
           <span class="legend-item"><i class="swatch sw-noise"></i> İş Makinesi Gürültüsü</span>
         </div>
         <div class="camera-hint">
-          Sol Tık: Bölge Seç / Döndür • Sağ Tık: Kaydır • Tekerlek: Yakınlaştır
+          <span class="hint-desktop">Sol Tık: Bölge Seç / Döndür • Sağ Tık: Kaydır • Tekerlek: Yakınlaştır</span>
+          <span class="hint-touch">Dokun: Bölge Seç • Sürükle: Döndür • İki Parmak: Yakınlaştır / Kaydır</span>
           <button type="button" id="btnOpenReportFloating" class="btn btn-accent btn-sm hidden">
             📊 Bölgenin Akustik Haritasını Aç
           </button>

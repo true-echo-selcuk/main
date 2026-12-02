@@ -11,6 +11,9 @@
     policySelect: document.getElementById('policySelect'),
     overlaySelect: document.getElementById('overlaySelect'),
     speedGroup: document.getElementById('speedGroup'),
+    btnMobileMenu: document.getElementById('btnMobileMenu'),
+    topbarControls: document.getElementById('topbarControls'),
+    viewportShell: document.getElementById('viewportShell'),
     btnXray: document.getElementById('btnXray'),
     btnAudio: document.getElementById('btnAudio'),
     btnResetZone: document.getElementById('btnResetZone'),
@@ -137,7 +140,12 @@
           <span>${sec.noiseLevelLabel}</span>
         </div>
       `;
-      item.addEventListener('click', () => startSectorMission(sec));
+      item.addEventListener('click', () => {
+        startSectorMission(sec);
+        if (window.innerWidth <= 1080 && els.viewportShell) {
+          els.viewportShell.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
       els.sectorList.appendChild(item);
     }
   }
@@ -481,9 +489,9 @@
       });
     }
 
+    els.reportModal.classList.remove('hidden');
     refreshReportCanvases();
     Sim.renderBenchmarkChart(els.reportBenchmarkCanvas, benchmark);
-    els.reportModal.classList.remove('hidden');
   }
 
   function refreshReportCanvases() {
@@ -593,8 +601,10 @@
           return;
         }
         els.hoverTooltip.classList.remove('hidden');
-        els.hoverTooltip.style.left = `${Math.min(mx + 16, state.renderer.width - 245)}px`;
-        els.hoverTooltip.style.top = `${Math.max(16, my - 18)}px`;
+        const leftPx = Math.max(8, Math.min(mx + 16, state.renderer.width - 245));
+        const topPx = Math.max(12, Math.min(my - 18, state.renderer.height - 96));
+        els.hoverTooltip.style.left = `${leftPx}px`;
+        els.hoverTooltip.style.top = `${topPx}px`;
         els.hoverTooltip.innerHTML = `
           <strong class="text-cyan">${sec.code} • ${sec.name}</strong><br/>
           <span>Hacim: 12×12×4 m • ${sec.slabs.length} Eğik Plaka</span><br/>
@@ -603,6 +613,20 @@
         `;
       }
     });
+
+    function setMobileMenuOpen(open) {
+      if (!els.topbarControls || !els.btnMobileMenu) return;
+      els.topbarControls.classList.toggle('is-open', open);
+      els.btnMobileMenu.setAttribute('aria-expanded', String(open));
+      els.btnMobileMenu.textContent = open ? '✕ Kapat' : '⚙️ Kontroller';
+    }
+
+    if (els.btnMobileMenu) {
+      els.btnMobileMenu.addEventListener('click', () => {
+        const nextOpen = !els.topbarControls.classList.contains('is-open');
+        setMobileMenuOpen(nextOpen);
+      });
+    }
 
     els.overlaySelect.addEventListener('change', () => {
       state.renderer.overlayMode = els.overlaySelect.value;
@@ -631,12 +655,14 @@
 
     els.btnResetZone.addEventListener('click', () => {
       state.renderer.focusOverview();
+      if (window.innerWidth <= 880) setMobileMenuOpen(false);
     });
 
     els.btnNewScene.addEventListener('click', () => {
       state.audio.setFlightState(false, false);
       state.seedCounter += 137;
       initWorld(state.seedCounter);
+      if (window.innerWidth <= 880) setMobileMenuOpen(false);
     });
 
     els.btnOpenReportFloating.addEventListener('click', () => {
@@ -645,6 +671,28 @@
 
     els.btnCloseReport.addEventListener('click', () => {
       els.reportModal.classList.add('hidden');
+    });
+
+    els.reportModal.addEventListener('click', e => {
+      if (e.target === els.reportModal) {
+        els.reportModal.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !els.reportModal.classList.contains('hidden')) {
+        els.reportModal.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 880) {
+        setMobileMenuOpen(false);
+      }
+      if (!els.reportModal.classList.contains('hidden') && state.currentReport) {
+        refreshReportCanvases();
+        Sim.renderBenchmarkChart(els.reportBenchmarkCanvas, state.currentReport.benchmark);
+      }
     });
 
     els.btnRescanOtherPolicy.addEventListener('click', () => {
@@ -661,17 +709,18 @@
       });
     });
 
-    // Rapor Haritası Üzerinde Fare Gezinme (Hover Koordinat + Tıklayınca Kesit Güncelleme)
-    els.reportMainMap.addEventListener('mousemove', e => {
+    // Rapor Haritası Üzerinde Fare ve Dokunmatik Etkileşim (Koordinat İpucu + Kesit Güncelleme)
+    function inspectReportMapAt(clientX, clientY, updateSlice) {
       if (!state.currentReport) return;
       const rect = els.reportMainMap.getBoundingClientRect();
-      const scaleX = els.reportMainMap.width / rect.width;
-      const scaleY = els.reportMainMap.height / rect.height;
-      const cx = (e.clientX - rect.left) * scaleX;
-      const cy = (e.clientY - rect.top) * scaleY;
-      const pad = 34;
-      const mapW = els.reportMainMap.width - pad * 2;
-      const mapH = els.reportMainMap.height - pad * 2;
+      if (!rect.width || !rect.height) return;
+      const logW = els.reportMainMap._logicalW || 520;
+      const logH = els.reportMainMap._logicalH || 520;
+      const pad = els.reportMainMap._pad || 34;
+      const cx = (clientX - rect.left) * (logW / rect.width);
+      const cy = (clientY - rect.top) * (logH / rect.height);
+      const mapW = logW - pad * 2;
+      const mapH = logH - pad * 2;
 
       if (cx < pad || cx > pad + mapW || cy < pad || cy > pad + mapH) {
         els.reportMapTooltip.classList.add('hidden');
@@ -688,14 +737,26 @@
       const std = state.currentReport.gp.getStd(idx);
 
       els.reportMapTooltip.classList.remove('hidden');
-      els.reportMapTooltip.style.left = `${Math.min(e.clientX - rect.left + 12, rect.width - 195)}px`;
-      els.reportMapTooltip.style.top = `${Math.max(8, e.clientY - rect.top - 58)}px`;
+      const tipLeft = Math.max(6, Math.min(clientX - rect.left + 12, rect.width - 195));
+      const tipTop = Math.max(6, clientY - rect.top - 64);
+      els.reportMapTooltip.style.left = `${tipLeft}px`;
+      els.reportMapTooltip.style.top = `${tipTop}px`;
       els.reportMapTooltip.innerHTML = `
         Konum: (${lx.toFixed(2)}, ${ly.toFixed(2)}, ${nd.lz.toFixed(2)} m)<br/>
         İletkenlik (μ): <strong>${mu.toFixed(1)} dB</strong><br/>
         Belirsizlik (σ): ±${std.toFixed(1)} dB<br/>
         Eğim: ${nd.slopeDeg.toFixed(1)}° ${nd.safeStatic ? '✓' : '⚠ Maskeli'}
       `;
+
+      if (updateSlice) {
+        state.selectedSliceY = Sim.clamp(ly, 0.2, 11.8);
+        els.sliceCoordLabel.textContent = `Kesit Hattı: Y = ${state.selectedSliceY.toFixed(2)} m`;
+        refreshReportCanvases();
+      }
+    }
+
+    els.reportMainMap.addEventListener('mousemove', e => {
+      inspectReportMapAt(e.clientX, e.clientY, false);
     });
 
     els.reportMainMap.addEventListener('mouseleave', () => {
@@ -703,17 +764,29 @@
     });
 
     els.reportMainMap.addEventListener('click', e => {
-      if (!state.currentReport) return;
-      const rect = els.reportMainMap.getBoundingClientRect();
-      const cy = (e.clientY - rect.top) * (els.reportMainMap.height / rect.height);
-      const pad = 34;
-      const mapH = els.reportMainMap.height - pad * 2;
-      if (cy >= pad && cy <= pad + mapH) {
-        state.selectedSliceY = Sim.clamp(((pad + mapH - cy) / mapH) * 12.0, 0.2, 11.8);
-        els.sliceCoordLabel.textContent = `Kesit Hattı: Y = ${state.selectedSliceY.toFixed(2)} m`;
-        refreshReportCanvases();
-      }
+      inspectReportMapAt(e.clientX, e.clientY, true);
     });
+
+    els.reportMainMap.addEventListener(
+      'touchstart',
+      e => {
+        if (e.touches.length === 1) {
+          inspectReportMapAt(e.touches[0].clientX, e.touches[0].clientY, true);
+        }
+      },
+      { passive: true }
+    );
+
+    els.reportMainMap.addEventListener(
+      'touchmove',
+      e => {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          inspectReportMapAt(e.touches[0].clientX, e.touches[0].clientY, true);
+        }
+      },
+      { passive: false }
+    );
   }
 
   bindUI();
