@@ -1608,3 +1608,238 @@ select:hover, select:focus {
     display: none;
   }
 }
+
+/* =========================================================
+   JÜRİ SUNUM MODU (ADIM ADIM ODAKLANMA) & SADE GÖRÜNÜM
+   ========================================================= */
+.btn-tour {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(34, 211, 238, 0.18));
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+.btn-tour:hover {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.32), rgba(34, 211, 238, 0.25));
+  color: #fef3c7;
+}
+
+.btn-tour.active {
+  background: linear-gradient(135deg, #d97706, #0891b2);
+  border-color: #fde68a;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.42);
+}
+
+/* Sade Görünüm: Yan panelleri gizleyip 3B sahneyi tam ekran büyütür */
+body.stage-focus .panel-left,
+body.stage-focus .panel-right {
+  display: none !important;
+}
+
+body.stage-focus .workspace {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-areas: "viewport" !important;
+}
+
+@media (max-width: 1080px) {
+  body.stage-focus .viewport-shell {
+    height: calc(100dvh - 86px);
+  }
+}
+
+/* Sunum Modu: Odakta olmayan kartları karart, hedefi parlat */
+body.presentation-mode .card,
+body.presentation-mode .viewport-shell,
+body.presentation-mode .report-map-panel,
+body.presentation-mode .sub-panel,
+body.presentation-mode .summary-kpis {
+  transition: opacity 0.28s ease, filter 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+body.presentation-mode .card:not(.tour-focus),
+body.presentation-mode .viewport-shell:not(.tour-focus) {
+  opacity: 0.22;
+  filter: saturate(0.38);
+}
+
+body.presentation-mode #reportModal:not(.hidden) .report-map-panel:not(.tour-focus),
+body.presentation-mode #reportModal:not(.hidden) .sub-panel:not(.tour-focus),
+body.presentation-mode #reportModal:not(.hidden) .summary-kpis:not(.tour-focus) {
+  opacity: 0.28;
+  filter: saturate(0.45);
+}
+
+body.presentation-mode .tour-focus {
+  opacity: 1 !important;
+  filter: none !important;
+  position: relative;
+  z-index: 25;
+  border-color: #22d3ee !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(34, 211, 238, 0.65),
+    0 0 0 2px rgba(34, 211, 238, 0.45),
+    0 0 26px rgba(34, 211, 238, 0.32) !important;
+  animation: tourSpotlightPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes tourSpotlightPulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1.5px rgba(34, 211, 238, 0.65),
+      0 0 0 2px rgba(34, 211, 238, 0.42),
+      0 0 22px rgba(34, 211, 238, 0.28);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px rgba(251, 191, 36, 0.72),
+      0 0 0 3px rgba(34, 211, 238, 0.72),
+      0 0 34px rgba(34, 211, 238, 0.48);
+  }
+}
+
+/* Dur-Dinle 0.0 dB Öz Gürültü Göstergesi Özel Vurgusu (Adım 2) */
+.uav-live-pill.tour-pill-focus {
+  border-color: #34d399 !important;
+  background: rgba(6, 28, 36, 0.96);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.78), 0 0 26px rgba(16, 185, 129, 0.5);
+  transform: scale(1.06);
+  transform-origin: top left;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+body.presentation-mode .viewport-footer {
+  bottom: 92px;
+}
+
+body.presentation-mode .modal-body {
+  padding-bottom: 102px;
+}
+
+/* Yüzen Jüri Sunum Rehber Çubuğu */
+.tour-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 24px));
+  background: linear-gradient(135deg, rgba(11, 20, 36, 0.96), rgba(15, 29, 50, 0.96));
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(34, 211, 238, 0.68);
+  border-radius: 14px;
+  padding: 11px 15px;
+  box-shadow: 0 16px 46px rgba(0, 0, 0, 0.68), 0 0 26px rgba(34, 211, 238, 0.22);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  z-index: 160;
+}
+
+.tour-bar-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.tour-step-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f59e0b, #22d3ee);
+  color: #061322;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tour-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.35);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.18s ease;
+}
+
+.tour-dot:hover {
+  background: rgba(34, 211, 238, 0.75);
+}
+
+.tour-dot.active {
+  width: 20px;
+  border-radius: 99px;
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.7);
+}
+
+.tour-bar-copy {
+  min-width: 0;
+}
+
+.tour-bar-copy strong {
+  display: block;
+  font-size: 13px;
+  color: #f8fafc;
+  margin-bottom: 2px;
+}
+
+.tour-bar-copy p {
+  font-size: 11.8px;
+  color: #cbd5e1;
+  line-height: 1.36;
+}
+
+.tour-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 780px) {
+  .tour-bar {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 12px;
+    gap: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+  }
+
+  .tour-bar-meta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .tour-bar-actions {
+    width: 100%;
+  }
+
+  .tour-bar-actions .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .tour-bar-actions #btnTourExit {
+    flex: 0 0 auto;
+  }
+
+  body.presentation-mode .viewport-footer {
+    bottom: 8px;
+  }
+
+  body.presentation-mode .modal-body {
+    padding-bottom: 160px;
+  }
+}

@@ -88,6 +88,16 @@
         🗺️ Genel Bölge
       </button>
 
+      <button type="button" id="btnStageFocus" class="btn btn-ghost"
+        title="Yan panelleri gizleyip 3B sahneyi tam ekran göster (Kısayol: F)">
+        ⛶ Sade Görünüm
+      </button>
+
+      <button type="button" id="btnPresentation" class="btn btn-tour"
+        title="Jüri sunumu için adım adım odaklanma turunu başlat (Kısayol: P, ←/→)">
+        🎯 Sunum Modu
+      </button>
+
       <button type="button" id="btnNewScene" class="btn btn-primary"
         title="Parametrik 3B enkaz üreteciyle yeni deprem sahnesi üret">
         ↻ Yeni Sahne Üret
@@ -99,7 +109,7 @@
   <main class="workspace">
     <!-- SOL PANEL: DEPREM BÖLGESİ SEKTÖRLERİ & 5 MODÜLLÜ MİMARİ DURUMU -->
     <aside class="panel panel-left">
-      <section class="card">
+      <section class="card" id="cardSectors">
         <div class="card-header">
           <h2>Deprem Bölgesi Sektörleri</h2>
           <span class="tag">12×12×4 m</span>
@@ -109,7 +119,7 @@
         <div id="sectorList" class="sector-list"></div>
       </section>
 
-      <section class="card">
+      <section class="card" id="cardModules">
         <div class="card-header">
           <h2>5 Modüllü Aktif Mimari</h2>
           <span id="simStateBadge" class="badge badge-idle">BEKLEMEDE</span>
@@ -153,7 +163,7 @@
         </ul>
       </section>
 
-      <section class="card card-grow">
+      <section class="card card-grow" id="cardEventLog">
         <div class="card-header">
           <h2>Canlı Karar ve Olay Günlüğü</h2>
           <span id="stepCounter" class="mono-dim">Adım: 0/0</span>
@@ -223,7 +233,7 @@
 
     <!-- SAĞ PANEL: TELEMETRİ, GÜVENLİK KATMANI VE AKUSTİK ÖZNİTELİKLER -->
     <aside class="panel panel-right">
-      <section class="card">
+      <section class="card" id="cardSafety">
         <div class="card-header">
           <h2>Enerji ve Güvenlik Katmanı</h2>
           <span class="badge badge-safe" id="safetyBadge">0 İHLAL</span>
@@ -258,7 +268,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="cardAcoustics">
         <div class="card-header">
           <h2>4-Mikrofon Akustik Öznitelikler</h2>
           <span id="octaveTag" class="tag">250–2000 Hz</span>
@@ -311,7 +321,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="cardGpPreview">
         <div class="card-header">
           <h2>Canlı 0.5 m GP Önizleme &amp; Belirsizlik</h2>
           <span id="uncertaintyPct" class="mono-dim">Belirsizlik: 100%</span>
@@ -371,7 +381,7 @@
 
       <div class="modal-body">
         <!-- ÜST ÖZET METRİKLER -->
-        <div class="summary-kpis">
+        <div class="summary-kpis" id="reportSummaryKpis">
           <div class="sum-card">
             <span class="sum-label">Doğrulanan Duyulabilirlik Penceresi</span>
             <strong id="repWindowsCount" class="text-cyan">0 Nokta</strong>
@@ -407,7 +417,7 @@
         <!-- HARİTA GÖRÜNÜMÜ VE KESİT ANALİZİ -->
         <div class="report-grid">
           <!-- SOL: 0.5m AKUSTİK İLETKENLİK VE DUYULABİLİRLİK PENCERELERİ HARİTASI -->
-          <div class="report-map-panel">
+          <div class="report-map-panel" id="reportMapPanel">
             <div class="panel-bar">
               <h3>0.5 m Akustik İletkenlik ve Duyulabilirlik Haritası (12×12 m)</h3>
               <div class="segmented" id="reportMapTabs">
@@ -455,6 +465,23 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- JÜRİ SUNUM MODU YÜZEN ADIM ÇUBUĞU -->
+  <div id="tourBar" class="tour-bar hidden" role="region" aria-label="Jüri Sunum Rehberi">
+    <div class="tour-bar-meta">
+      <span id="tourStepBadge" class="tour-step-badge">ADIM 1 / 6</span>
+      <div id="tourDots" class="tour-dots" aria-label="Sunum adımları"></div>
+    </div>
+    <div class="tour-bar-copy">
+      <strong id="tourTitle">3B Deprem Bölgesi ve Gürültü Ortamı</strong>
+      <p id="tourDesc">Önce 3B sahneye bakın...</p>
+    </div>
+    <div class="tour-bar-actions">
+      <button type="button" id="btnTourPrev" class="btn btn-sm">← Önceki</button>
+      <button type="button" id="btnTourNext" class="btn btn-primary btn-sm">Sonraki →</button>
+      <button type="button" id="btnTourExit" class="btn btn-ghost btn-sm" title="Sunum modundan çık (Esc)">✕</button>
     </div>
   </div>
 

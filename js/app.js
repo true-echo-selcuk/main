@@ -17,7 +17,15 @@
     btnXray: document.getElementById('btnXray'),
     btnAudio: document.getElementById('btnAudio'),
     btnResetZone: document.getElementById('btnResetZone'),
+    btnStageFocus: document.getElementById('btnStageFocus'),
+    btnPresentation: document.getElementById('btnPresentation'),
     btnNewScene: document.getElementById('btnNewScene'),
+    cardSectors: document.getElementById('cardSectors'),
+    cardModules: document.getElementById('cardModules'),
+    cardEventLog: document.getElementById('cardEventLog'),
+    cardSafety: document.getElementById('cardSafety'),
+    cardAcoustics: document.getElementById('cardAcoustics'),
+    cardGpPreview: document.getElementById('cardGpPreview'),
     sectorList: document.getElementById('sectorList'),
     simStateBadge: document.getElementById('simStateBadge'),
     modulePipeline: document.getElementById('modulePipeline'),
@@ -77,7 +85,19 @@
     reportCrossSection: document.getElementById('reportCrossSection'),
     priorityWindowTable: document.getElementById('priorityWindowTable'),
     reportBenchmarkCanvas: document.getElementById('reportBenchmarkCanvas'),
-    benchmarkSection: document.getElementById('benchmarkSection')
+    benchmarkSection: document.getElementById('benchmarkSection'),
+    reportSummaryKpis: document.getElementById('reportSummaryKpis'),
+    reportMapPanel: document.getElementById('reportMapPanel'),
+
+    // Jüri Sunum Modu Çubuğu
+    tourBar: document.getElementById('tourBar'),
+    tourStepBadge: document.getElementById('tourStepBadge'),
+    tourDots: document.getElementById('tourDots'),
+    tourTitle: document.getElementById('tourTitle'),
+    tourDesc: document.getElementById('tourDesc'),
+    btnTourPrev: document.getElementById('btnTourPrev'),
+    btnTourNext: document.getElementById('btnTourNext'),
+    btnTourExit: document.getElementById('btnTourExit')
   };
 
   const state = {
@@ -101,7 +121,12 @@
     // Rapor Görüntüleme Durumu
     currentReport: null,
     reportLayer: 'conductivity',
-    selectedSliceY: 6.0
+    selectedSliceY: 6.0,
+
+    // Sunum ve Odak Modları
+    stageFocus: false,
+    tourActive: false,
+    tourStep: 0
   };
 
   function addLog(text, type) {
@@ -405,7 +430,10 @@
     els.btnOpenReportFloating.classList.remove('hidden');
     els.hudPromptText.innerHTML = `<strong>${sec.code} Akustik Haritası Hazır:</strong> Yeni bir enkaz bölgesine tıklayabilir veya mevcut haritayı inceleyebilirsiniz.`;
 
-    openReportModal(reportObj);
+    // Sunum Modu'nda erken adımlardayken (1–5) anlatımı bölmemek için raporu otomatik açma; Adım 6'da açılacak
+    if (!state.tourActive || state.tourStep >= TOUR_STEPS.length - 1) {
+      openReportModal(reportObj);
+    }
   }
 
   function updateTelemetryUI(stepRes) {
@@ -634,6 +662,225 @@
     renderSectorCards();
   }
 
+  function setSpeedMult(mult) {
+    state.speedMult = mult;
+    if (!els.speedGroup) return;
+    els.speedGroup.querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', Number(b.getAttribute('data-speed')) === mult);
+    });
+  }
+
+  function setOverlayMode(mode) {
+    if (els.overlaySelect) els.overlaySelect.value = mode;
+    if (state.renderer) state.renderer.overlayMode = mode;
+  }
+
+  function setStageFocus(enabled) {
+    state.stageFocus = !!enabled;
+    document.body.classList.toggle('stage-focus', state.stageFocus);
+    if (els.btnStageFocus) {
+      els.btnStageFocus.classList.toggle('active', state.stageFocus);
+      els.btnStageFocus.textContent = state.stageFocus ? '◫ Panelleri Aç' : '⛶ Sade Görünüm';
+    }
+    if (state.renderer) {
+      requestAnimationFrame(() => state.renderer.resize());
+    }
+  }
+
+  /**
+   * Sunumun son adımına geçildiğinde bekletmeden aktif sektörü tamamlayıp raporu açar
+   */
+  function fastCompleteActiveMission() {
+    if (!state.world) return;
+    if (!state.activeSector) {
+      const demoSec = state.world.sectors[2] || state.world.sectors[0];
+      state.activeSector = demoSec;
+      state.session = new Sim.ExplorationSession(demoSec, 'ppo', demoSec.seed + 77);
+      state.renderer.activeSector = demoSec;
+      state.renderer.session = state.session;
+    }
+    if (state.activeSector.lastReport && state.phase === 'DONE') {
+      state.currentReport = state.activeSector.lastReport;
+      openReportModal(state.currentReport);
+      return;
+    }
+    if (!state.session) {
+      state.session = new Sim.ExplorationSession(
+        state.activeSector,
+        els.policySelect.value || 'ppo',
+        state.activeSector.seed + 77
+      );
+      state.renderer.session = state.session;
+    }
+
+    let lastRes = null;
+    while (!state.session.finished) {
+      const act = state.session.selectNextAction();
+      if (!act) break;
+      lastRes = state.session.executeAction(act);
+    }
+    if (lastRes) {
+      updateTelemetryUI(lastRes);
+    }
+    const hp = state.world.homePad;
+    state.flightTo = { wx: hp.wx, wy: hp.wy, wz: hp.wz + 0.22 };
+    finalizeMissionAndShowMap();
+  }
+
+  /**
+   * Jüri Sunumu İçin 6 Adımlı Odaklanma Turu
+   * Projeksiyon / küçük ekranda izleyicinin bakışını adım adım yönlendirir
+   */
+  const TOUR_STEPS = [
+    {
+      title: '1. 3B Deprem Bölgesi, İş Makineleri ve İnsan Gürültüsü',
+      desc: 'Önce 3B sahneye bakın: 5 adet 12×12×4 m enkaz sektörü, ağır iş makineleri ile sektör içi ve yakın dış insan gürültü kaynakları birlikte modellenir.',
+      targets: ['viewportShell', 'cardSectors'],
+      onEnter: () => {
+        els.reportModal.classList.add('hidden');
+        setOverlayMode('conductivity');
+        state.renderer.focusOverview();
+      }
+    },
+    {
+      title: '2. Dur-Dinle Protokolü: Öz Gürültünün 0.0 dB\'ye Düşüşü',
+      desc: 'Sol üstteki canlı İHA göstergesine bakın: Uçuşta ~64 dB olan rotor sesi, iniş anında tahrik kapatılarak 0.0 dB\'ye iner ve sessiz dinleme başlar.',
+      targets: ['viewportShell'],
+      pillFocus: true,
+      onEnter: () => {
+        els.reportModal.classList.add('hidden');
+        setOverlayMode('conductivity');
+        if (state.phase === 'IDLE' || state.phase === 'DONE') {
+          if (els.policySelect) els.policySelect.value = 'ppo';
+          setSpeedMult(2);
+          const demoSec = state.world.sectors[2] || state.world.sectors[0];
+          startSectorMission(demoSec);
+        } else if (state.activeSector) {
+          state.renderer.focusSector(state.activeSector);
+        }
+      }
+    },
+    {
+      title: '3. Deterministik Güvenlik Katmanı ve Enerji Rezervi',
+      desc: 'Sağ üst panele ve 3B kırmızı maskelere bakın: >30° dik eğimler, <0.35 m engeller, <0.75 m insan mesafesi ve %18 dönüş rezervi sıfır ihlalle korunur.',
+      targets: ['cardSafety', 'viewportShell'],
+      onEnter: () => {
+        els.reportModal.classList.add('hidden');
+        setOverlayMode('safety');
+        if (state.activeSector) state.renderer.focusSector(state.activeSector);
+      }
+    },
+    {
+      title: '4. 4-Mikrofon Spektrumu, İnsan Sesi Filtresi & Karar Günlüğü',
+      desc: 'Sağdaki 250–2000 Hz spektruma ve soldaki olay günlüğüne bakın: İş makinesi ve insan konuşma gürültüsü 3B DOA ve Aktif Chirp ile bastırılır.',
+      targets: ['cardAcoustics', 'cardEventLog'],
+      onEnter: () => {
+        els.reportModal.classList.add('hidden');
+        setOverlayMode('conductivity');
+      }
+    },
+    {
+      title: '5. Canlı 0.5 m Bayesçi GP Harita ve Belirsizlik Azaltma',
+      desc: 'Sağ alt panele ve 3B yüzeye bakın: Her adımda 0.5 m çözünürlüklü 3B Gauss Süreci haritası (<50 ms) güncellenir; belirsizlik (σ) hızla düşer.',
+      targets: ['cardGpPreview', 'viewportShell'],
+      onEnter: () => {
+        els.reportModal.classList.add('hidden');
+        setOverlayMode('conductivity');
+        if (state.activeSector) state.renderer.focusSector(state.activeSector);
+      }
+    },
+    {
+      title: '6. Karar Destek Haritası ve Politika Kıyaslaması (PPO vs Klasik)',
+      desc: 'Rapor ekranındaki algoritma kıyaslamasına ve KPI kartlarına bakın: MaskablePPO aynı enkazda Sabit Izgara ve Açgözlü yaklaşıma üstünlük sağlar.',
+      targets: ['benchmarkSection', 'reportSummaryKpis', 'reportMapPanel'],
+      onEnter: () => {
+        setOverlayMode('conductivity');
+        fastCompleteActiveMission();
+        requestAnimationFrame(() => {
+          if (els.benchmarkSection) {
+            els.benchmarkSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+    }
+  ];
+
+  function clearTourHighlights() {
+    document.querySelectorAll('.tour-focus').forEach(el => el.classList.remove('tour-focus'));
+    if (els.uavLivePill) els.uavLivePill.classList.remove('tour-pill-focus');
+  }
+
+  function applyTourStep(idx) {
+    const stepIdx = Sim.clamp(idx, 0, TOUR_STEPS.length - 1);
+    state.tourStep = stepIdx;
+    const step = TOUR_STEPS[stepIdx];
+
+    // Yan panelleri gösteren adımlarda Sade Görünüm kapalı olsun ki hedef kart görünsün
+    if (state.stageFocus && step.targets.some(t => t.startsWith('card'))) {
+      setStageFocus(false);
+    }
+
+    clearTourHighlights();
+    if (step.onEnter) step.onEnter();
+
+    let firstEl = null;
+    for (const key of step.targets) {
+      const targetEl = els[key];
+      if (targetEl) {
+        targetEl.classList.add('tour-focus');
+        if (!firstEl) firstEl = targetEl;
+      }
+    }
+    if (step.pillFocus && els.uavLivePill) {
+      els.uavLivePill.classList.add('tour-pill-focus');
+    }
+
+    if (firstEl && window.innerWidth <= 1080 && els.reportModal.classList.contains('hidden')) {
+      firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    if (els.tourStepBadge) {
+      els.tourStepBadge.textContent = `ADIM ${stepIdx + 1} / ${TOUR_STEPS.length}`;
+    }
+    if (els.tourTitle) els.tourTitle.textContent = step.title;
+    if (els.tourDesc) els.tourDesc.textContent = step.desc;
+    if (els.btnTourPrev) els.btnTourPrev.disabled = stepIdx === 0;
+    if (els.btnTourNext) {
+      els.btnTourNext.textContent =
+        stepIdx === TOUR_STEPS.length - 1 ? '✓ Turu Bitir' : 'Sonraki →';
+    }
+    if (els.tourDots) {
+      els.tourDots.querySelectorAll('.tour-dot').forEach((d, i) => {
+        d.classList.toggle('active', i === stepIdx);
+      });
+    }
+  }
+
+  function startPresentationMode() {
+    state.tourActive = true;
+    document.body.classList.add('presentation-mode');
+    if (els.tourBar) els.tourBar.classList.remove('hidden');
+    if (els.btnPresentation) {
+      els.btnPresentation.classList.add('active');
+      els.btnPresentation.textContent = '🎯 Sunum: Açık';
+    }
+    applyTourStep(0);
+  }
+
+  function exitPresentationMode() {
+    state.tourActive = false;
+    document.body.classList.remove('presentation-mode');
+    clearTourHighlights();
+    if (els.tourBar) els.tourBar.classList.add('hidden');
+    if (els.btnPresentation) {
+      els.btnPresentation.classList.remove('active');
+      els.btnPresentation.textContent = '🎯 Sunum Modu';
+    }
+    if (els.overlaySelect && els.overlaySelect.value === 'safety') {
+      setOverlayMode('conductivity');
+    }
+  }
+
   function bindUI() {
     state.renderer = new Sim.Scene3DRenderer(els.simCanvas, {
       onSelectSector: sec => {
@@ -703,7 +950,53 @@
       if (window.innerWidth <= 880) setMobileMenuOpen(false);
     });
 
+    if (els.btnStageFocus) {
+      els.btnStageFocus.addEventListener('click', () => {
+        setStageFocus(!state.stageFocus);
+        if (window.innerWidth <= 880) setMobileMenuOpen(false);
+      });
+    }
+
+    if (els.btnPresentation) {
+      els.btnPresentation.addEventListener('click', () => {
+        if (state.tourActive) exitPresentationMode();
+        else startPresentationMode();
+        if (window.innerWidth <= 880) setMobileMenuOpen(false);
+      });
+    }
+
+    if (els.tourDots) {
+      els.tourDots.innerHTML = '';
+      TOUR_STEPS.forEach((st, idx) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'tour-dot';
+        dot.title = st.title;
+        dot.setAttribute('aria-label', st.title);
+        dot.addEventListener('click', () => applyTourStep(idx));
+        els.tourDots.appendChild(dot);
+      });
+    }
+
+    if (els.btnTourPrev) {
+      els.btnTourPrev.addEventListener('click', () => {
+        if (state.tourStep > 0) applyTourStep(state.tourStep - 1);
+      });
+    }
+
+    if (els.btnTourNext) {
+      els.btnTourNext.addEventListener('click', () => {
+        if (state.tourStep >= TOUR_STEPS.length - 1) exitPresentationMode();
+        else applyTourStep(state.tourStep + 1);
+      });
+    }
+
+    if (els.btnTourExit) {
+      els.btnTourExit.addEventListener('click', () => exitPresentationMode());
+    }
+
     els.btnNewScene.addEventListener('click', () => {
+      if (state.tourActive) exitPresentationMode();
       state.audio.setFlightState(false, false);
       state.seedCounter += 137;
       initWorld(state.seedCounter);
@@ -725,8 +1018,38 @@
     });
 
     window.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !els.reportModal.classList.contains('hidden')) {
-        els.reportModal.classList.add('hidden');
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      const inControl = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key === 'Escape') {
+        if (state.tourActive) {
+          exitPresentationMode();
+          return;
+        }
+        if (!els.reportModal.classList.contains('hidden')) {
+          els.reportModal.classList.add('hidden');
+        }
+        return;
+      }
+
+      if (inControl) return;
+
+      if (state.tourActive) {
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+          e.preventDefault();
+          if (state.tourStep >= TOUR_STEPS.length - 1) exitPresentationMode();
+          else applyTourStep(state.tourStep + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          if (state.tourStep > 0) applyTourStep(state.tourStep - 1);
+        }
+        return;
+      }
+
+      if (e.key === 'p' || e.key === 'P') {
+        startPresentationMode();
+      } else if (e.key === 'f' || e.key === 'F') {
+        setStageFocus(!state.stageFocus);
       }
     });
 
