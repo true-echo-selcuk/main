@@ -964,12 +964,12 @@
     const gccConsistency = isFalseEchoTriggered
       ? 0.42 + rand() * 0.14 // Tek bakışta sahte yankıda faz tutarlılığı orta-şüpheli
       : clamp(
-          ((observedConductivityDb + 45.0) / 43.0) * 0.88 +
-            0.1 -
-            (humanInterferenceDetected && !humanNoiseFiltered ? 0.14 : 0),
-          0.12,
-          0.98
-        );
+        ((observedConductivityDb + 45.0) / 43.0) * 0.88 +
+        0.1 -
+        (humanInterferenceDetected && !humanNoiseFiltered ? 0.14 : 0),
+        0.12,
+        0.98
+      );
 
     const srpPowerDb = clamp(observedConductivityDb + integrationGainDb * 0.4, -44.0, -0.8);
 
