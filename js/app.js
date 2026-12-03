@@ -64,6 +64,8 @@
     repCaptureRate: document.getElementById('repCaptureRate'),
     repSilentCount: document.getElementById('repSilentCount'),
     repFalseEchoes: document.getElementById('repFalseEchoes'),
+    repHumanFiltered: document.getElementById('repHumanFiltered'),
+    repHumanBreakdown: document.getElementById('repHumanBreakdown'),
     repUncertDrop: document.getElementById('repUncertDrop'),
     repMaeText: document.getElementById('repMaeText'),
     repSafetyStatus: document.getElementById('repSafetyStatus'),
@@ -126,6 +128,7 @@
       const isSelected = state.activeSector && state.activeSector.id === sec.id;
       const isScanning = isSelected && state.phase !== 'IDLE' && state.phase !== 'DONE';
 
+      const hasInsideHumans = (sec.insideHumans || []).length > 0;
       const item = document.createElement('div');
       item.className = `sector-item ${isSelected ? 'selected' : ''} ${sec.scanned ? 'scanned' : ''}`;
       item.innerHTML = `
@@ -138,6 +141,9 @@
         <div class="sector-meta">
           <span>${sec.densityLabel}</span>
           <span>${sec.noiseLevelLabel}</span>
+        </div>
+        <div class="sector-human-row">
+          <span class="sector-human-tag ${hasInsideHumans ? '' : 'outside-only'}">${sec.humanNoiseTag || '🗣️ İnsan Gürültüsü'}</span>
         </div>
       `;
       item.addEventListener('click', () => {
@@ -173,7 +179,8 @@
     els.simStateBadge.className = 'badge badge-active';
 
     els.maskedSlopeCount.textContent = `Maskelenen: ${sector.maskedSlopeNodes} düğüm`;
-    els.maskedClearanceCount.textContent = `Maskelenen: ${sector.maskedClearanceNodes} düğüm`;
+    const humanMaskTxt = sector.maskedHumanNodes > 0 ? ` (+${sector.maskedHumanNodes} insan)` : '';
+    els.maskedClearanceCount.textContent = `Maskelenen: ${sector.maskedClearanceNodes} düğüm${humanMaskTxt}`;
 
     // İlk hedef düğümü MaskablePPO (veya seçili politika) ile belirle
     const firstAction = state.session.selectNextAction();
@@ -204,7 +211,16 @@
     els.hudPromptText.innerHTML = `<strong>${sector.code} (${sector.name}):</strong> İHA bölgeye yönlendirildi • Politika: ${policyLabel}`;
     els.eventLog.innerHTML = '';
     addLog(`[M1] ${sector.code} 12×12×4 m enkaz hacmi yüklendi (${sector.slabs.length} eğik plaka).`, 'info');
-    addLog(`[M5] Güvenlik katmanı aktif: ${sector.maskedSlopeNodes} dik eğim (>30°) ve ${sector.maskedClearanceNodes} dar engel (<0.35m) maskelendi.`, 'info');
+    const inCnt = (sector.insideHumans || []).length;
+    const outCnt = (sector.nearbyOutsideHumans || []).reduce((a, g) => a + (g.people ? g.people.length : 0), 0);
+    if (inCnt > 0 || outCnt > 0) {
+      addLog(
+        `[M1] İnsan gürültüsü aktif: ${inCnt} sektör içi, ${outCnt} yakın dış kişi (500–2000 Hz konuşma girişimi modelleniyor).`,
+        'human'
+      );
+    }
+    const humanMaskInfo = sector.maskedHumanNodes > 0 ? `, ${sector.maskedHumanNodes} insan güvenlik (<0.75m)` : '';
+    addLog(`[M5] Güvenlik katmanı aktif: ${sector.maskedSlopeNodes} dik eğim (>30°), ${sector.maskedClearanceNodes} dar engel (<0.35m)${humanMaskInfo} maskelendi.`, 'info');
     addLog(`[İHA] Kalkış yapıldı → İlk hedef (${firstAction.node.lx.toFixed(1)}m, ${firstAction.node.ly.toFixed(1)}m).`, 'info');
 
     highlightModule(5);
@@ -306,6 +322,24 @@
         `⚠ [Adım ${stepRes.stepIndex}] ${coordStr} → Şüpheli yansıma tepe sinyali (${meas.observedConductivityDb.toFixed(1)} dB); doğrulama gerekecek.`,
         'warn'
       );
+    } else if (meas.humanInterferenceDetected) {
+      state.audio.playHumanNoiseCue(meas.humanNoiseFiltered);
+      const srcLoc =
+        meas.humanSourceGroup && meas.humanSourceGroup.locationType === 'inside'
+          ? 'sektör içi'
+          : 'yakın dış';
+      if (meas.humanNoiseFiltered) {
+        const filterTag = meas.mode === 'active_chirp' ? 'Aktif Chirp eşleşik filtresi' : '4-mikrofon 3B DOA';
+        addLog(
+          `🗣️ [Adım ${stepRes.stepIndex}] ${coordStr} → ${srcLoc} insan gürültüsü (${meas.humanNoiseDb.toFixed(0)} dBA) ${filterTag} ile bastırıldı (-${meas.humanSuppressionDb.toFixed(1)} dB).`,
+          'human'
+        );
+      } else {
+        addLog(
+          `🗣️ [Adım ${stepRes.stepIndex}] ${coordStr} → ${srcLoc} insan konuşma girişimi (${meas.humanNoiseDb.toFixed(0)} dBA) algılandı; SNR etkilendi.`,
+          'human'
+        );
+      }
     } else {
       addLog(
         `• [Adım ${stepRes.stepIndex}] ${coordStr} [${stepRes.modeMeta.label}] → İletkenlik: ${meas.observedConductivityDb.toFixed(1)} dB | Belirsizlik: %${stepRes.uncertPct.toFixed(0)}`,
@@ -408,10 +442,11 @@
       els.featGcc.textContent = `${(m.gccConsistency * 100).toFixed(0)}% DOA`;
       els.featSrp.textContent = `${m.srpPowerDb.toFixed(1)} dB`;
       els.featReverb.textContent = `${m.c50.toFixed(1)}dB / ${m.rt60.toFixed(2)}s`;
-      els.featSnr.textContent =
-        m.shadowBenefitDb > 2.0
-          ? `${m.effectiveSnrDb.toFixed(1)} dB (+${m.shadowBenefitDb.toFixed(1)} Gölge)`
-          : `${m.effectiveSnrDb.toFixed(1)} dB`;
+      els.featSnr.textContent = m.humanInterferenceDetected
+        ? `${m.effectiveSnrDb.toFixed(1)} dB (${m.humanNoiseFiltered ? 'DOA Filtre' : '🗣️ ' + m.humanNoiseDb.toFixed(0) + ' dBA'})`
+        : m.shadowBenefitDb > 2.0
+        ? `${m.effectiveSnrDb.toFixed(1)} dB (+${m.shadowBenefitDb.toFixed(1)} Gölge)`
+        : `${m.effectiveSnrDb.toFixed(1)} dB`;
     }
 
     Sim.drawMiniGP(els.miniGpCanvas, state.activeSector, sess);
@@ -439,6 +474,14 @@
     els.repCaptureRate.textContent = `İç Boşluk Yakalama: ${summary.detectedVoidsCount}/${summary.totalVoids} (%${Math.round(summary.captureRate * 100)})`;
     els.repSilentCount.textContent = `${summary.silentDetectedCount} Boşluk`;
     els.repFalseEchoes.textContent = `${summary.rejectedEchoCount}/${summary.totalEchoTraps} Elendi`;
+    if (els.repHumanFiltered && els.repHumanBreakdown) {
+      const enc = summary.humanEncounterCount || 0;
+      const fil = summary.humanFilteredCount || 0;
+      els.repHumanFiltered.textContent = enc > 0 ? `${fil}/${enc} Bastırıldı` : 'Girişim Yok';
+      const inH = summary.insideHumanCount || 0;
+      const outH = summary.outsideHumanCount || 0;
+      els.repHumanBreakdown.textContent = `İç: ${inH} kişi • Yakın Dış: ${outH} kişi (3B DOA/Chirp)`;
+    }
     els.repUncertDrop.textContent = `%${summary.uncertReductionPct} Azalma`;
     els.repMaeText.textContent = `Ortalama Mutlak Hata: ${summary.maeDb.toFixed(2)} dB (<3.5 dB)`;
     els.repSafetyStatus.textContent = `${summary.safetyViolations} İhlal`;
@@ -583,6 +626,7 @@
 
     els.eventLog.innerHTML = '';
     addLog('Deprem bölgesi 3B modeli oluşturuldu (5 adet 12×12×4 m enkaz sektörü).', 'info');
+    addLog('İnsan gürültüsü senaryosu aktif: A-1, C-3, E-5 sektör içi; B-2, C-3, D-4 yakın dış insan grupları yerleştirildi.', 'human');
     addLog('Taramayı başlatmak için 3B sahnedeki veya üst listedeki bir bölgeye tıklayın.', 'info');
 
     Sim.drawMiniGP(els.miniGpCanvas, null, null);
@@ -609,6 +653,7 @@
           <strong class="text-cyan">${sec.code} • ${sec.name}</strong><br/>
           <span>Hacim: 12×12×4 m • ${sec.slabs.length} Eğik Plaka</span><br/>
           <span>Ortam: ${sec.noiseLevelLabel}</span><br/>
+          <span style="color:#fda4af">${sec.humanNoiseTag || ''}</span><br/>
           <em style="color:#34d399">${sec.scanned ? '↻ Yeniden taramak için tıklayın' : '▶ İHA taramasını başlatmak için tıklayın'}</em>
         `;
       }
@@ -741,11 +786,17 @@
       const tipTop = Math.max(6, clientY - rect.top - 64);
       els.reportMapTooltip.style.left = `${tipLeft}px`;
       els.reportMapTooltip.style.top = `${tipTop}px`;
+      const safetyTxt = nd.safeStatic
+        ? '✓'
+        : !nd.humanSafe
+        ? '⚠ İnsan Güvenliği (<0.75m)'
+        : '⚠ Maskeli';
       els.reportMapTooltip.innerHTML = `
         Konum: (${lx.toFixed(2)}, ${ly.toFixed(2)}, ${nd.lz.toFixed(2)} m)<br/>
         İletkenlik (μ): <strong>${mu.toFixed(1)} dB</strong><br/>
         Belirsizlik (σ): ±${std.toFixed(1)} dB<br/>
-        Eğim: ${nd.slopeDeg.toFixed(1)}° ${nd.safeStatic ? '✓' : '⚠ Maskeli'}
+        İnsan Gürültüsü: <span style="color:#fda4af">${(nd.humanNoiseDb || 30).toFixed(1)} dBA</span><br/>
+        Eğim: ${nd.slopeDeg.toFixed(1)}° ${safetyTxt}
       `;
 
       if (updateSlice) {

@@ -504,8 +504,9 @@
       // 1) Zemin Izgarası ve Afet Alanı Yolları
       this._drawGroundGrid(ctx);
 
-      // 2) İş Makinesi Gürültü Dalga Halkaları (Zemin Düzlemi)
+      // 2) İş Makinesi ve İnsan Gürültü Dalga Halkaları
       this._drawMachineryWaves(ctx, nowMs);
+      this._drawHumanNoiseWaves(ctx, nowMs);
 
       // 3) 3B Katı Yüzey Kuyruğu (Bina yıkıntıları, enkaz beton plakaları, iş makineleri)
       const facesQueue = [];
@@ -614,7 +615,9 @@
       // 5) İHA Kalkış Üssü
       this._drawHomePad(ctx, nowMs);
 
-      // 6) İş Makinesi Etiketleri
+      // 6) Sektör İçi ve Yakın Çevre Gürültü Yapan İnsan Modelleri + Etiketler
+      this._drawHumans(ctx, nowMs);
+      this._drawHumanLabels(ctx);
       this._drawMachineryLabels(ctx);
 
       // 7) İHA Uçuş İzi, Akustik Işınlar ve 4-Mikrofonlu Otonom İHA Modeli
@@ -674,6 +677,246 @@
           }
           ctx.stroke();
         }
+      }
+    }
+
+    _drawHumanNoiseWaves(ctx, nowMs) {
+      const groups = this.world.humanGroups || [];
+      for (const grp of groups) {
+        const isInside = grp.locationType === 'inside';
+        const baseZ = (grp.wz || 0) + (isInside ? 0.14 : 0.10);
+        for (let rIdx = 0; rIdx < 3; rIdx++) {
+          const phase = ((nowMs * 0.00095 + rIdx * 0.33 + (grp.wx * 0.07)) % 1.0);
+          const rad = 0.75 + phase * (isInside ? 5.2 : 6.8);
+          const alpha = (1.0 - phase) * (isInside ? 0.52 : 0.46);
+          ctx.strokeStyle = `rgba(251, 113, 133, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = isInside ? 1.8 : 1.6;
+          ctx.beginPath();
+          let started = false;
+          for (let a = 0; a <= 24; a++) {
+            const ang = (a / 24) * Math.PI * 2;
+            const sp = this.project(grp.wx + Math.cos(ang) * rad, grp.wy + Math.sin(ang) * rad, baseZ);
+            if (!sp) continue;
+            if (!started) {
+              ctx.moveTo(sp.x, sp.y);
+              started = true;
+            } else {
+              ctx.lineTo(sp.x, sp.y);
+            }
+          }
+          ctx.stroke();
+        }
+      }
+    }
+
+    _drawHumans(ctx, nowMs) {
+      const groups = this.world.humanGroups || [];
+      const drawList = [];
+
+      for (const grp of groups) {
+        for (const p of grp.people || []) {
+          const proj = this.project(p.wx, p.wy, p.wz + 0.9);
+          if (!proj) continue;
+          drawList.push({ p, grp, depth: proj.depth });
+        }
+      }
+
+      // Derinliğe göre arkadan öne sırala
+      drawList.sort((a, b) => b.depth - a.depth);
+
+      for (const item of drawList) {
+        const { p, grp } = item;
+        const isInside = p.locationType === 'inside';
+        const isSectorSelected = this.activeSector && this.activeSector.id === p.sectorId;
+
+        // Sektör içi insanlar için 0.75 m İHA güvenlik maske halkası
+        if (isInside && (isSectorSelected || this.overlayMode === 'safety')) {
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle =
+            this.overlayMode === 'safety'
+              ? 'rgba(244, 63, 94, 0.92)'
+              : 'rgba(251, 113, 133, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          let st = false;
+          for (let a = 0; a <= 20; a++) {
+            const ang = (a / 20) * Math.PI * 2;
+            const sp = this.project(p.wx + Math.cos(ang) * 0.75, p.wy + Math.sin(ang) * 0.75, p.wz + 0.08);
+            if (!sp) continue;
+            if (!st) { ctx.moveTo(sp.x, sp.y); st = true; } else ctx.lineTo(sp.x, sp.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Konuşma / seslenme animasyon fazı
+        const phase = nowMs * 0.0046 + (p.phaseOffset || 0);
+        const talkPulse = Math.max(0, Math.sin(phase * 1.45));
+        const armWave = Math.sin(phase * 1.15) * 0.14;
+
+        // Omuz doğrultusu (facing vektörüne dik)
+        const fwdX = Math.cos(p.facing || 0);
+        const fwdY = Math.sin(p.facing || 0);
+        const sideX = -fwdY;
+        const sideY = fwdX;
+
+        const baseSp = this.project(p.wx, p.wy, p.wz + 0.02);
+        const feetL = this.project(p.wx - sideX * 0.14, p.wy - sideY * 0.14, p.wz + 0.02);
+        const feetR = this.project(p.wx + sideX * 0.14, p.wy + sideY * 0.14, p.wz + 0.02);
+        const pelvis = this.project(p.wx, p.wy, p.wz + 0.80);
+        const shL = this.project(p.wx - sideX * 0.25, p.wy - sideY * 0.25, p.wz + 1.38);
+        const shR = this.project(p.wx + sideX * 0.25, p.wy + sideY * 0.25, p.wz + 1.38);
+        const handL = this.project(
+          p.wx - sideX * 0.36 + fwdX * 0.06,
+          p.wy - sideY * 0.36 + fwdY * 0.06,
+          p.wz + 1.02 + armWave * 0.45
+        );
+        // Sağ el ağız hizasına doğru kalkık / seslenme hareketi
+        const handR = this.project(
+          p.wx + sideX * 0.24 + fwdX * 0.18,
+          p.wy + sideY * 0.24 + fwdY * 0.18,
+          p.wz + 1.42 + talkPulse * 0.18
+        );
+        const head = this.project(p.wx, p.wy, p.wz + 1.66);
+
+        if (!baseSp || !pelvis || !shL || !shR || !head) continue;
+
+        const s = Math.max(0.55, Math.min(2.6, pelvis.scale * 0.055));
+
+        // Zemin gölgesi
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(baseSp.x, baseSp.y, 4.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bacaklar
+        ctx.strokeStyle = p.pants || '#1e293b';
+        ctx.lineWidth = Math.max(2.0, 2.8 * s);
+        ctx.lineCap = 'round';
+        if (feetL) {
+          ctx.beginPath();
+          ctx.moveTo(pelvis.x - 1.2 * s, pelvis.y);
+          ctx.lineTo(feetL.x, feetL.y);
+          ctx.stroke();
+        }
+        if (feetR) {
+          ctx.beginPath();
+          ctx.moveTo(pelvis.x + 1.2 * s, pelvis.y);
+          ctx.lineTo(feetR.x, feetR.y);
+          ctx.stroke();
+        }
+
+        // Gövde (yüksek kontrastlı yelek / ceket)
+        ctx.fillStyle = p.coat || '#f43f5e';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(shL.x, shL.y);
+        ctx.lineTo(shR.x, shR.y);
+        ctx.lineTo(pelvis.x + 2.6 * s, pelvis.y);
+        ctx.lineTo(pelvis.x - 2.6 * s, pelvis.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Kurtarma / gönüllü reflektör şeridi
+        if (p.isRescue) {
+          const midLx = (shL.x + pelvis.x - 2.4 * s) * 0.5;
+          const midLy = (shL.y + pelvis.y) * 0.5;
+          const midRx = (shR.x + pelvis.x + 2.4 * s) * 0.5;
+          const midRy = (shR.y + pelvis.y) * 0.5;
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = Math.max(1.2, 1.8 * s);
+          ctx.beginPath();
+          ctx.moveTo(midLx, midLy);
+          ctx.lineTo(midRx, midRy);
+          ctx.stroke();
+        }
+
+        // Kollar
+        ctx.strokeStyle = p.coat || '#f43f5e';
+        ctx.lineWidth = Math.max(1.8, 2.3 * s);
+        if (handL) {
+          ctx.beginPath();
+          ctx.moveTo(shL.x, shL.y);
+          ctx.lineTo(handL.x, handL.y);
+          ctx.stroke();
+        }
+        if (handR) {
+          ctx.beginPath();
+          ctx.moveTo(shR.x, shR.y);
+          ctx.lineTo(handR.x, handR.y);
+          ctx.stroke();
+        }
+
+        // Baş ve kask / saç
+        const headR = Math.max(2.6, 3.6 * s);
+        ctx.fillStyle = '#fed7aa';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, headR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (p.isRescue) {
+          // Baret (sarı/turuncu kurtarma kaskı)
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(head.x, head.y - headR * 0.15, headR * 1.08, Math.PI, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Baş hizasında canlı konuşma / gürültü ses yayları ")))"
+        const arcDir = grp.wx >= 0 ? -1 : 1;
+        for (let w = 0; w < 2; w++) {
+          const wp = ((nowMs * 0.0022 + w * 0.5 + (p.phaseOffset || 0) * 0.15) % 1.0);
+          const arcR = headR + 2.5 + wp * (7.5 * s);
+          const arcA = (1.0 - wp) * 0.92;
+          ctx.strokeStyle = `rgba(253, 164, 175, ${arcA.toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.2, 1.5 * s);
+          ctx.beginPath();
+          if (arcDir > 0) {
+            ctx.arc(head.x + headR * 0.5, head.y - headR * 0.2, arcR, -0.65, 0.65);
+          } else {
+            ctx.arc(head.x - headR * 0.5, head.y - headR * 0.2, arcR, Math.PI - 0.65, Math.PI + 0.65);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+
+    _drawHumanLabels(ctx) {
+      const groups = this.world.humanGroups || [];
+      const isCompact = this.width < 520;
+      ctx.font = isCompact ? '600 9.5px Inter, Segoe UI, sans-serif' : '600 10.2px Inter, Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+
+      for (const grp of groups) {
+        const isInside = grp.locationType === 'inside';
+        const isSectorSelected = this.activeSector && this.activeSector.id === grp.sectorId;
+        const zOff = (grp.wz || 0) + (isInside ? 2.55 : 2.55);
+        const sp = this.project(grp.wx, grp.wy, zOff);
+        if (!sp) continue;
+
+        const cnt = (grp.people || []).length;
+        const locTag = isInside ? 'İÇ' : 'YAKIN DIŞ';
+        const txt = isSectorSelected
+          ? `🗣️ ${grp.label} [${locTag} • ${cnt} Kişi • ${grp.powerDb.toFixed(0)} dBA]`
+          : `🗣️ ${locTag} İnsan (${cnt} Kişi • ${grp.powerDb.toFixed(0)} dBA)`;
+
+        const tw = ctx.measureText(txt).width + 12;
+        const bh = isCompact ? 17 : 19;
+        ctx.fillStyle = isInside ? 'rgba(54, 14, 30, 0.88)' : 'rgba(42, 16, 28, 0.84)';
+        ctx.strokeStyle = isInside ? 'rgba(251, 113, 133, 0.85)' : 'rgba(251, 146, 60, 0.72)';
+        ctx.lineWidth = isSectorSelected ? 1.4 : 1.0;
+        ctx.beginPath();
+        ctx.roundRect(sp.x - tw * 0.5, sp.y - bh * 0.52, tw, bh, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isInside ? '#fecdd3' : '#fed7aa';
+        ctx.fillText(txt, sp.x, sp.y + 3);
       }
     }
 
@@ -1052,6 +1295,49 @@
                 ctx.moveTo(cSp.x, cSp.y);
                 ctx.quadraticCurveTo(midSp.x, midSp.y, uSp.x, uSp.y);
                 ctx.stroke();
+              }
+            }
+          }
+
+          // Yakındaki gürültü yapan insanlardan (sektör içi veya yakın dış) İHA mikrofonuna gelen konuşma girişimi ve filtre ışını
+          const hGroups = this.world.humanGroups || [];
+          for (const hGrp of hGroups) {
+            const dHum = Sim.dist2(u.wx, u.wy, hGrp.wx, hGrp.wy);
+            if (dHum <= 10.5) {
+              const hSp = this.project(hGrp.wx, hGrp.wy, (hGrp.wz || 0) + 1.65);
+              if (hSp) {
+                const isFiltered = isChirp || isLong;
+                ctx.save();
+                ctx.setLineDash([4, 4]);
+                ctx.lineDashOffset = -(nowMs * 0.025);
+                ctx.strokeStyle = isFiltered ? 'rgba(251, 113, 133, 0.72)' : 'rgba(244, 63, 94, 0.92)';
+                ctx.lineWidth = isFiltered ? 1.7 : 2.1;
+                ctx.beginPath();
+                ctx.moveTo(hSp.x, hSp.y);
+                ctx.lineTo(uSp.x, uSp.y);
+                ctx.stroke();
+                ctx.restore();
+
+                // Işın orta noktasında canlı insan sesi / 3B DOA filtre etiketi
+                const mx = (hSp.x + uSp.x) * 0.5;
+                const my = (hSp.y + uSp.y) * 0.5 - 8;
+                const tagTxt = isChirp
+                  ? '🛡️ Chirp İnsan Sesi Filtresi'
+                  : isLong
+                  ? '🛡️ 3B DOA İnsan Sesi Filtresi'
+                  : '🗣️ İnsan Sesi Girişimi';
+                ctx.font = '600 9.5px Inter, Segoe UI, sans-serif';
+                ctx.textAlign = 'center';
+                const tw = ctx.measureText(tagTxt).width + 10;
+                ctx.fillStyle = isFiltered ? 'rgba(13, 35, 48, 0.9)' : 'rgba(58, 14, 28, 0.9)';
+                ctx.strokeStyle = isFiltered ? 'rgba(52, 211, 153, 0.75)' : 'rgba(251, 113, 133, 0.85)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.roundRect(mx - tw * 0.5, my - 9, tw, 17, 4);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = isFiltered ? '#a7f3d0' : '#fecdd3';
+                ctx.fillText(tagTxt, mx, my + 3);
               }
             }
           }

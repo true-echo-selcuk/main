@@ -119,7 +119,7 @@
             <span class="mod-num">M1</span>
             <div>
               <strong>Parametrik 3B Enkaz Üreteci</strong>
-              <small>Eğik plakalar, 3–8 iç boşluk, dar yarıklar, iş makineleri</small>
+              <small>Eğik plakalar, 3–8 iç boşluk, iş makineleri, iç/dış insan gürültüsü</small>
             </div>
           </li>
           <li data-mod="2">
@@ -133,7 +133,7 @@
             <span class="mod-num">M3</span>
             <div>
               <strong>Dur-Dinle &amp; 4-Mikrofon Dizisi</strong>
-              <small>Tahrik kapalı (öz gürültü = 0), GCC/SRP-PHAT, C50/RT60</small>
+              <small>Tahrik kapalı (öz gürültü = 0), 3B DOA insan sesi filtresi, C50/RT60</small>
             </div>
           </li>
           <li data-mod="4">
@@ -209,6 +209,7 @@
           <span class="legend-item"><i class="swatch sw-echo"></i> Elenen Sahte Yankı</span>
           <span class="legend-item"><i class="swatch sw-frontier"></i> PPO Sınır Adayı (Top-6)</span>
           <span class="legend-item"><i class="swatch sw-noise"></i> İş Makinesi Gürültüsü</span>
+          <span class="legend-item"><i class="swatch sw-human"></i> İnsan Gürültüsü (İç/Dış)</span>
         </div>
         <div class="camera-hint">
           <span class="hint-desktop">Sol Tık: Bölge Seç / Döndür • Sağ Tık: Kaydır • Tekerlek: Yakınlaştır</span>
@@ -385,6 +386,11 @@
             <span class="sum-label">Elenen Sahte Aynasal Yankı</span>
             <strong id="repFalseEchoes" class="text-amber">0 Odak</strong>
             <small>Çoklu bakış tutarlılığı ile elendi</small>
+          </div>
+          <div class="sum-card">
+            <span class="sum-label">İnsan Gürültüsü Bastırma</span>
+            <strong id="repHumanFiltered" class="text-rose">0/0 Adım</strong>
+            <small id="repHumanBreakdown">3B DOA + Aktif Chirp konuşma filtresi</small>
           </div>
           <div class="sum-card">
             <span class="sum-label">Belirsizlik Azaltma &amp; Hata</span>

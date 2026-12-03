@@ -162,6 +162,35 @@
       osc.start(now);
       osc.stop(now + 0.19);
     }
+
+    /**
+     * Yakındaki insan konuşma gürültüsünün (500–1400 Hz formant bandı) algılanıp 3B DOA ile bastırılma efekti
+     */
+    playHumanNoiseCue(isFiltered) {
+      if (!this._ensureInit()) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const bp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.linearRampToValueAtTime(isFiltered ? 380 : 690, now + 0.14);
+
+      bp.type = 'bandpass';
+      bp.frequency.value = 950;
+      bp.Q.value = 2.4;
+
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(isFiltered ? 0.018 : 0.026, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
   }
 
   Sim.AcousticAudioSynth = AcousticAudioSynth;

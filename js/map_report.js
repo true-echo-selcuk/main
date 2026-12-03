@@ -41,6 +41,19 @@
       }
     }
 
+    // Sektör içi insan gürültüsü konumları
+    for (const hp of sector.insideHumans || []) {
+      const px = (hp.lx / sector.sizeX) * W;
+      const py = H - (hp.ly / sector.sizeY) * H;
+      ctx.fillStyle = '#fb7185';
+      ctx.strokeStyle = '#080e19';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Ziyaret edilen noktalar
     for (const h of session.history) {
       const px = (h.node.lx / sector.sizeX) * W;
@@ -295,6 +308,92 @@
       ctx.stroke();
     }
 
+    // Sektör İçi Gürültü Yapan İnsanlar (Konum + 0.75 m Güvenlik Halkası + Akustik Etki Çemberi)
+    if (sector.insideHumans && sector.insideHumans.length > 0) {
+      for (const hp of sector.insideHumans) {
+        const px = pad + (hp.lx / 12) * mapW;
+        const py = pad + mapH - (hp.ly / 12) * mapH;
+        const safeR = (0.75 / 12) * mapW;
+        const noiseR = (2.6 / 12) * mapW;
+
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(px, py, noiseR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.setLineDash([2, 2]);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, safeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // İnsan ikonu noktası
+        ctx.fillStyle = '#fb7185';
+        ctx.strokeStyle = '#fff1f2';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (sector.insideHumanGroup) {
+        const grp = sector.insideHumanGroup;
+        const gpx = pad + (grp.lx / 12) * mapW;
+        const gpy = pad + mapH - (grp.ly / 12) * mapH;
+        const lbl = `🗣️ İç İnsan (${grp.people.length} Kişi • ${grp.powerDb.toFixed(0)} dBA)`;
+        ctx.font = '700 9.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(lbl).width + 10;
+        const bx = Sim.clamp(gpx, pad + tw * 0.5 + 4, pad + mapW - tw * 0.5 - 4);
+        const by = Sim.clamp(gpy - 22, pad + 12, pad + mapH - 12);
+        ctx.fillStyle = 'rgba(54, 14, 30, 0.92)';
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.85)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(bx - tw * 0.5, by - 9, tw, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fecdd3';
+        ctx.fillText(lbl, bx, by + 2.5);
+      }
+    }
+
+    // Sektör Dışı Yakın İnsan Grupları (Harita Sınır Kenarında Yön ve Şiddet Etiketi)
+    if (sector.nearbyOutsideHumans && sector.nearbyOutsideHumans.length > 0) {
+      for (const og of sector.nearbyOutsideHumans) {
+        const relLx = og.wx - (sector.wx - 6.0);
+        const relLy = og.wy - (sector.wy - 6.0);
+        const edgeLx = Sim.clamp(relLx, 0.8, 11.2);
+        const edgeLy = Sim.clamp(relLy, 0.8, 11.2);
+        const ex = pad + (edgeLx / 12) * mapW;
+        const ey = pad + mapH - (edgeLy / 12) * mapH;
+        const arrow = relLy < 0 ? '↓' : relLy > 12 ? '↑' : relLx < 0 ? '←' : '→';
+        const lbl = `${arrow} 🗣️ Yakın Dış: ${og.label} (${og.powerDb.toFixed(0)} dBA)`;
+        ctx.font = '700 9.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(lbl).width + 10;
+        const bx = Sim.clamp(ex, pad + tw * 0.5 + 2, pad + mapW - tw * 0.5 - 2);
+        const by = relLy < 0 ? pad + mapH - 11 : relLy > 12 ? pad + 11 : Sim.clamp(ey, pad + 14, pad + mapH - 14);
+        ctx.fillStyle = 'rgba(48, 18, 28, 0.92)';
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(bx - tw * 0.5, by - 8, tw, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillText(lbl, bx, by + 3);
+      }
+    }
+
     // Doğrulanan AFAD/USAR Duyulabilirlik Pencereleri (P#1, P#2...)
     for (const pw of summary.priorityWindows) {
       const px = pad + (pw.node.lx / 12) * mapW;
@@ -404,6 +503,33 @@
         ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // Kesit yakınına düşen sektör içi insanlar (enkaz yüzeyi üzerinde duran gürültü kaynağı)
+    for (const hp of sector.insideHumans || []) {
+      if (Math.abs(hp.ly - sliceY) > 2.8) continue;
+      const hx = toX(hp.lx);
+      const hy = toY(hp.lz);
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(hx, hy - 14);
+      ctx.stroke();
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.arc(hx, hy - 17, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Küçük ses dalgası yayı
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(hx + 4, hy - 17, 5, -0.6, 0.6);
+      ctx.stroke();
+      ctx.fillStyle = '#fecdd3';
+      ctx.font = '700 8.5px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🗣️ İnsan', hx, hy - 23);
     }
 
     // Yüzeydeki P# pencereleri

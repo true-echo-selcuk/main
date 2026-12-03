@@ -467,6 +467,33 @@ select:hover, select:focus {
   color: var(--text-muted);
   display: flex;
   justify-content: space-between;
+  gap: 6px;
+}
+
+.sector-human-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+}
+
+.sector-human-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+  border: 1px solid rgba(251, 113, 133, 0.32);
+}
+
+.sector-human-tag.outside-only {
+  background: rgba(251, 146, 60, 0.14);
+  color: #fed7aa;
+  border-color: rgba(251, 146, 60, 0.34);
 }
 
 /* 5 MODÜL HATTI */
@@ -547,6 +574,7 @@ select:hover, select:focus {
 .log-entry.win { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.1); }
 .log-entry.chirp { border-left-color: var(--purple); background: rgba(192, 132, 252, 0.1); }
 .log-entry.warn { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.09); }
+.log-entry.human { border-left-color: #fb7185; background: rgba(244, 63, 94, 0.11); }
 
 .mono { font-family: var(--font-mono); }
 .mono-dim { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
@@ -554,6 +582,7 @@ select:hover, select:focus {
 .text-cyan { color: var(--cyan); }
 .text-purple { color: var(--purple); }
 .text-amber { color: var(--amber); }
+.text-rose { color: #fb7185; }
 
 /* MERKEZ 3B CANVAS */
 .viewport-shell {
@@ -760,6 +789,7 @@ select:hover, select:focus {
 .sw-echo { background: #f59e0b; }
 .sw-frontier { background: #22d3ee; }
 .sw-noise { background: #ef4444; }
+.sw-human { background: #fb7185; box-shadow: 0 0 7px #fb7185; }
 
 /* SAĞ PANEL METRİKLER */
 .meter-block {
@@ -1061,7 +1091,7 @@ select:hover, select:focus {
 
 .summary-kpis {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1490,10 +1520,6 @@ select:hover, select:focus {
   .summary-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-
-  .summary-kpis .sum-card:last-child {
-    grid-column: 1 / -1;
   }
 
   .sum-card strong {

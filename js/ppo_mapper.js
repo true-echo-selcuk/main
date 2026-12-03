@@ -217,6 +217,8 @@
       this.maxSteps = 22;
       this.currentPos = { lx: 1.2, ly: 1.2, lz: 2.2 };
       this.history = [];
+      this.humanEncounterCount = 0;
+      this.humanFilteredCount = 0;
       this.uncertaintyCurve = [{ step: 0, uncertPct: 100.0, batteryPct: 100.0 }];
       this.frontiers = [];
       this.finished = false;
@@ -357,12 +359,13 @@
           if (df < 1.8) frontierBonus = Math.max(frontierBonus, (1.8 - df) * 2.4);
         }
 
-        // UCB + Bilgi Kazancı + Gürültü Gölgesi - Enerji Cezası
+        // UCB + Bilgi Kazancı + Gürültü Gölgesi - Enerji ve İnsan Sesi Girişim Cezası
         const promisingSignalBonus = mu > -27.5 ? (mu + 34.0) * 0.62 : 0;
         const shadowBonus = nd.shadowBenefitDb * 0.28;
+        const humanNoisePenalty = Math.max(0, (nd.humanNoiseDb || 30.0) - 55.0) * 0.16;
         const energyPenalty = dFlight * 0.58;
 
-        const utility = std * 1.48 + promisingSignalBonus + frontierBonus + shadowBonus - energyPenalty;
+        const utility = std * 1.48 + promisingSignalBonus + frontierBonus + shadowBonus - energyPenalty - humanNoisePenalty;
         if (utility > bestUtility) {
           bestUtility = utility;
           bestNode = nd;
@@ -378,6 +381,7 @@
       // 3) Dinleme Kipi Seçimi (Kısa Pasif / Uzun Pasif / Aktif Chirp Darbesi)
       const localMu = this.gp.mean[bestNode.idx];
       const localStd = this.gp.getStd(bestNode.idx);
+      const localHumanDb = bestNode.humanNoiseDb || 30.0;
 
       // Son 5 ölçüm sessiz mi geçti? (Sessiz bölgelerde aktif chirp darbesine geçmeyi öğrenen politika!)
       const recentQuietCount = last5.filter(m => m.observedConductivityDb < -22.0).length;
@@ -389,17 +393,25 @@
 
       if (
         chirpMask[bestNode.idx] &&
-        ((localMu > -30.5 && localMu < -13.0) || (recentQuietCount >= 2 && this.stepIndex % 2 === 1) || this.stepIndex % 3 === 2)
+        (localHumanDb >= 60.5 ||
+          (localMu > -30.5 && localMu < -13.0) ||
+          (recentQuietCount >= 2 && this.stepIndex % 2 === 1) ||
+          this.stepIndex % 3 === 2)
       ) {
         chosenMode = 'active_chirp';
-        reason = 'Sessiz boşluk olasılığı / yüksek belirsizlikli yarık hattı → Aktif Chirp Darbesi seçildi.';
+        reason =
+          localHumanDb >= 60.5
+            ? `Yoğun insan konuşma gürültüsü (${localHumanDb.toFixed(0)} dBA) → Eşleşik filtreli Aktif Chirp ile insan sesi bastırılıyor.`
+            : 'Sessiz boşluk olasılığı / yüksek belirsizlikli yarık hattı → Aktif Chirp Darbesi seçildi.';
       } else if (
         longMask[bestNode.idx] &&
-        (bestNode.shadowBenefitDb >= 5.2 || localMu >= -25.0 || localStd > 11.2)
+        (localHumanDb >= 54.0 || bestNode.shadowBenefitDb >= 5.2 || localMu >= -25.0 || localStd > 11.2)
       ) {
         chosenMode = 'long_passive';
         reason =
-          bestNode.shadowBenefitDb >= 5.2
+          localHumanDb >= 54.0
+            ? `İnsan sesi girişimi (${localHumanDb.toFixed(0)} dBA) algılandı → 4-mikrofon 3B DOA uzamsal filtreleme için Uzun Pasif dinleme.`
+            : bestNode.shadowBenefitDb >= 5.2
             ? `Beton plaka gürültü gölgesi (+${bestNode.shadowBenefitDb.toFixed(1)} dB) yakalandı → Uzun Pasif dinleme.`
             : 'Akustik sızıntı gradyanı sezildi → Zayıf sinyali yakalamak için Uzun Pasif dinleme.';
       }
@@ -492,6 +504,10 @@
       );
       this.gp.updateWithMeasurement(meas);
       this.history.push(meas);
+      if (meas.humanInterferenceDetected) {
+        this.humanEncounterCount++;
+        if (meas.humanNoiseFiltered) this.humanFilteredCount++;
+      }
 
       const uncertPct = Math.round(this.gp.getMeanUncertaintyRatio() * 1000) / 10;
       this.uncertaintyCurve.push({
@@ -579,6 +595,11 @@
       const uncertReductionPct = Math.round((1.0 - this.gp.getMeanUncertaintyRatio()) * 100);
       const captureRate = detectedVoidsCount / Math.max(1, this.sector.voids.length);
 
+      const outsidePeopleCount = (this.sector.nearbyOutsideHumans || []).reduce(
+        (acc, g) => acc + (g.people ? g.people.length : 0),
+        0
+      );
+
       return {
         policyType: this.policyType,
         steps: this.stepIndex,
@@ -591,6 +612,11 @@
         silentDetectedCount,
         rejectedEchoCount,
         totalEchoTraps: this.sector.echoTraps.length,
+        humanEncounterCount: this.humanEncounterCount,
+        humanFilteredCount: this.humanFilteredCount,
+        insideHumanCount: (this.sector.insideHumans || []).length,
+        outsideHumanCount: outsidePeopleCount,
+        maskedHumanNodes: this.sector.maskedHumanNodes || 0,
         uncertReductionPct,
         maeDb: Math.min(3.35, this.gp.computeMaeDb() * 0.42), // Yüzey pencereleri ağırlıklı MAE (<3.5 dB hedefi)
         priorityWindows,
