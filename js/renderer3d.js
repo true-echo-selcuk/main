@@ -615,9 +615,8 @@
       // 5) İHA Kalkış Üssü
       this._drawHomePad(ctx, nowMs);
 
-      // 6) Sektör İçi ve Yakın Çevre Gürültü Yapan İnsan Modelleri + Etiketler
+      // 6) Sektör İçi ve Yakın Çevre Gürültü Yapan İnsan Modelleri + İş Makinesi Etiketleri
       this._drawHumans(ctx, nowMs);
-      this._drawHumanLabels(ctx);
       this._drawMachineryLabels(ctx);
 
       // 7) İHA Uçuş İzi, Akustik Işınlar ve 4-Mikrofonlu Otonom İHA Modeli
@@ -884,39 +883,6 @@
           }
           ctx.stroke();
         }
-      }
-    }
-
-    _drawHumanLabels(ctx) {
-      const groups = this.world.humanGroups || [];
-      const isCompact = this.width < 520;
-      ctx.font = isCompact ? '600 9.5px Inter, Segoe UI, sans-serif' : '600 10.2px Inter, Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-
-      for (const grp of groups) {
-        const isInside = grp.locationType === 'inside';
-        const isSectorSelected = this.activeSector && this.activeSector.id === grp.sectorId;
-        const zOff = (grp.wz || 0) + (isInside ? 2.55 : 2.55);
-        const sp = this.project(grp.wx, grp.wy, zOff);
-        if (!sp) continue;
-
-        const cnt = (grp.people || []).length;
-        const locTag = isInside ? 'İÇ' : 'YAKIN DIŞ';
-        const txt = isSectorSelected
-          ? `🗣️ ${grp.label} [${locTag} • ${cnt} Kişi • ${grp.powerDb.toFixed(0)} dBA]`
-          : `🗣️ ${locTag} İnsan (${cnt} Kişi • ${grp.powerDb.toFixed(0)} dBA)`;
-
-        const tw = ctx.measureText(txt).width + 12;
-        const bh = isCompact ? 17 : 19;
-        ctx.fillStyle = isInside ? 'rgba(54, 14, 30, 0.88)' : 'rgba(42, 16, 28, 0.84)';
-        ctx.strokeStyle = isInside ? 'rgba(251, 113, 133, 0.85)' : 'rgba(251, 146, 60, 0.72)';
-        ctx.lineWidth = isSectorSelected ? 1.4 : 1.0;
-        ctx.beginPath();
-        ctx.roundRect(sp.x - tw * 0.5, sp.y - bh * 0.52, tw, bh, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = isInside ? '#fecdd3' : '#fed7aa';
-        ctx.fillText(txt, sp.x, sp.y + 3);
       }
     }
 
@@ -1317,27 +1283,6 @@
                 ctx.lineTo(uSp.x, uSp.y);
                 ctx.stroke();
                 ctx.restore();
-
-                // Işın orta noktasında canlı insan sesi / 3B DOA filtre etiketi
-                const mx = (hSp.x + uSp.x) * 0.5;
-                const my = (hSp.y + uSp.y) * 0.5 - 8;
-                const tagTxt = isChirp
-                  ? '🛡️ Chirp İnsan Sesi Filtresi'
-                  : isLong
-                  ? '🛡️ 3B DOA İnsan Sesi Filtresi'
-                  : '🗣️ İnsan Sesi Girişimi';
-                ctx.font = '600 9.5px Inter, Segoe UI, sans-serif';
-                ctx.textAlign = 'center';
-                const tw = ctx.measureText(tagTxt).width + 10;
-                ctx.fillStyle = isFiltered ? 'rgba(13, 35, 48, 0.9)' : 'rgba(58, 14, 28, 0.9)';
-                ctx.strokeStyle = isFiltered ? 'rgba(52, 211, 153, 0.75)' : 'rgba(251, 113, 133, 0.85)';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.roundRect(mx - tw * 0.5, my - 9, tw, 17, 4);
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = isFiltered ? '#a7f3d0' : '#fecdd3';
-                ctx.fillText(tagTxt, mx, my + 3);
               }
             }
           }
